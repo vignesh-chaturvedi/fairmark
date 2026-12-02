@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { downsample, historyRow, offHoursBands, parseHistory, seriesFor, seriesStats, type HistoryRow } from "../src/lib/history";
+
+const row = (t: string, s: HistoryRow["s"], ask: number | null, bid: number | null): HistoryRow => ({
+  t,
+  s,
+  f: 420,
+  tk: ask == null ? {} : { M: [ask, bid] },
+});
+
+const rows: HistoryRow[] = [
+  row("2026-12-05T15:00:00Z", "closed", 30, 10), // Saturday: mid +20
+  row("2026-12-05T15:04:00Z", "closed", 50, 30), // mid +40
+  row("2026-12-07T15:00:00Z", "regular", 4, -2), // Monday: mid +1
+  row("2026-12-07T15:04:00Z", "regular", null, null), // no quote
+  row("2026-12-07T21:30:00Z", "post", -10, -30), // mid -20
+];
+
+describe("historyRow", () => {
+  it("keeps comparable quotes, rounds to 0.1 bps and drops unit mismatches", () => {
+    const r = historyRow("2026-12-02T12:00:00Z", "pre", 419.123456, [
+      { mint: "A", ask: 3.14159, bid: -1.04 },
+      { mint: "B", ask: -3100, bid: -3300 }, // pre-IPO style unit mismatch
+      { mint: "C", ask: null, bid: 2 },
+    ]);
+    expect(r.tk).toEqual({ A: [3.1, -1] });
+    expect(r.f).toBe(419.1235);
+  });
+});
+
+describe("history series", () => {
+  it("parses JSONL, skipping broken and old lines, sorted by time", () => {
+    const text = [JSON.stringify(rows[1]), "{broken", JSON.stringify(rows[0]), JSON.stringify(row("2026-11-01T00:00:00Z", "closed", 1, 1))].join("\n");
+    const parsed = parseHistory(text, Date.parse("2026-12-01T00:00:00Z"));
+    expect(parsed.map((r) => r.t)).toEqual([rows[0].t, rows[1].t]);
+  });
+
+  it("builds mid premiums and leaves gaps where there was no quote", () => {
+    const pts = seriesFor(rows, "M");
+    expect(pts.map((p) => p.mid)).toEqual([20, 40, 1, null, -20]);
+  });
+
+  it("finds off-hours bands", () => {
+    const bands = offHoursBands(rows);
+    expect(bands[0]).toEqual({ start: Date.parse(rows[0].t), end: Date.parse(rows[2].t) });
+    expect(bands[1].start).toBe(Date.parse(rows[4].t));
+  });
+
+  it("separates regular-session and off-hours averages", () => {
+    const s = seriesStats(rows, seriesFor(rows, "M"));
+    expect(s.regularAvg).toBe(1);
+    expect(s.offHoursAvg).toBeCloseTo((20 + 40 - 20) / 3, 10);
+    expect(s.widest).toEqual({ value: 40, t: Date.parse(rows[1].t) });
+    expect(s.current).toBe(-20);
+    expect(s.points).toBe(4);
+  });
+
+  it("downsamples into averaged buckets", () => {
+    const pts = Array.from({ length: 10 }, (_, i) => ({ t: i, ask: i, bid: i, mid: i }));
+    const d = downsample(pts, 5);
+    expect(d).toHaveLength(5);
+    expect(d[0].mid).toBe(0.5);
+  });
+});

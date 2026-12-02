@@ -15,6 +15,14 @@
   --fair: #4b5563;
   --fair-bg: #eef0f2;
   --warn: #9a3412;
+  /* Chart series: validated categorical palette (fixed order), light surface */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --grid: #ece9e2;
+  --band: #f4f2ed;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,6 +41,14 @@
     --fair: #a3a9b2;
     --fair-bg: #1d2125;
     --warn: #fb923c;
+    /* Same hues stepped for the dark surface (validated against #121416) */
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --grid: #22262b;
+    --band: #171a1d;
   }
 }
 

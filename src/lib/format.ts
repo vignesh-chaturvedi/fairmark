@@ -65,6 +65,17 @@ export function pctDelta(fraction: number | null | undefined, decimals = 2): str
   return `${p < 0 ? "-" : "+"}${nf(decimals, decimals).format(rounded)}%`;
 }
 
+/**
+ * Token quantity with decimals chosen from the token's price, so rounding hides
+ * less than $0.0001 of value (e.g. a $420 share shows 7 decimals).
+ */
+export function tokenAmount(x: number | null | undefined, priceUsd: number | null | undefined): string {
+  if (!ok(x)) return DASH;
+  if (x === 0) return "0";
+  const decimals = ok(priceUsd) && priceUsd > 0 ? Math.min(12, Math.max(0, Math.ceil(-Math.log10(0.0001 / priceUsd)))) : 4;
+  return new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: decimals }).format(x);
+}
+
 /** Onchain share multiplier, shown exactly enough to see a dividend (e.g. "1.007474"). */
 export function multiplier(x: number | null | undefined): string {
   if (!ok(x)) return DASH;

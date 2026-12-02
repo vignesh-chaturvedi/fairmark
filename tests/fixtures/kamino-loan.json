@@ -1,0 +1,130 @@
+{
+ "loanId": "ObligationFixture1111111111111111111111111",
+ "marketId": "5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua",
+ "user": "WalletFixture111111111111111111111111111111",
+ "timestamp": 1796213039231,
+ "solanaSlot": 476561708,
+ "elevationGroup": 0,
+ "leverage": "1.8296704863543636214",
+ "loanInfo": {
+  "collateral": {
+   "deposits": [
+    {
+     "reserve": "7B66Az3tJhAo4bLkX8PzTixQ9ZGyHkkjxfVLhF26sP5q",
+     "tokenMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+     "tokenName": "NVDAx",
+     "tokenAmount": "7.7474528407608056199",
+     "tokenValue": "1214.1864212685977048",
+     "maxLtv": 0.55,
+     "liquidationLtv": 0.65,
+     "maxWithdrawableAmount": "7.7474528407608056199",
+     "maxWithdrawableValue": "1214.1864212685977048",
+     "tokenPrice": 156.72072437544048
+    },
+    {
+     "reserve": "5iTiczqgUegqA3PpoNpotizMbY9n1sRWr3oL6igKvWuf",
+     "tokenMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+     "tokenName": "TSLAx",
+     "tokenAmount": "1.9331777693826132024",
+     "tokenValue": "820.88527621293904414",
+     "maxLtv": 0.55,
+     "liquidationLtv": 0.65,
+     "maxWithdrawableAmount": "1.9331777693826132024",
+     "maxWithdrawableValue": "820.88527621293904414",
+     "tokenPrice": 424.63
+    },
+    {
+     "reserve": "4wg6rEkGgHaEuxMduP46C1xFZ24Lnp5YgdNkZAHxFzsN",
+     "tokenMint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+     "tokenName": "GOOGLx",
+     "tokenAmount": "0.83825566",
+     "tokenValue": "251.99469739718155126",
+     "maxLtv": 0.6,
+     "liquidationLtv": 0.7,
+     "maxWithdrawableAmount": "0.83825566",
+     "maxWithdrawableValue": "251.99469739718155126",
+     "tokenPrice": 300.6179491793489
+    },
+    {
+     "reserve": "57qagnQFuWw1seEqi6Z5JBvkm5xH5svdmq9dtqxG1rYy",
+     "tokenMint": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+     "tokenName": "CRCLx",
+     "tokenAmount": "0.83642166",
+     "tokenValue": "41.4279648198",
+     "maxLtv": 0.3,
+     "liquidationLtv": 0.4,
+     "maxWithdrawableAmount": "0.83642166",
+     "maxWithdrawableValue": "41.4279648198",
+     "tokenPrice": 49.53
+    },
+    {
+     "reserve": "CKJbqakbPGyhziowm19LPYz636UszuezfkitmpRtcLSH",
+     "tokenMint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+     "tokenName": "AAPLx",
+     "tokenAmount": "0.41889731",
+     "tokenValue": "147.65509318029970949",
+     "maxLtv": 0.4,
+     "liquidationLtv": 0.5,
+     "maxWithdrawableAmount": "0.41889731",
+     "maxWithdrawableValue": "147.65509318029970949",
+     "tokenPrice": 352.48517871909877
+    },
+    {
+     "reserve": "UvXjBuC7YZYaGB9Rn1PpBD1GySmjzunXgE8Zev9ua8d",
+     "tokenMint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+     "tokenName": "SPYx",
+     "tokenAmount": "0.0087977636162371489456",
+     "tokenValue": "6.5487216510636321831",
+     "maxLtv": 0.73,
+     "liquidationLtv": 0.75,
+     "maxWithdrawableAmount": "0.0087977636162371489456",
+     "maxWithdrawableValue": "6.5487216510636321831",
+     "tokenPrice": 744.36208299315
+    },
+    {
+     "reserve": "2jerdAXR8r2B6z3P7P6VgSiePQX7wqcpbEqdDbm8mgeB",
+     "tokenMint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+     "tokenName": "QQQx",
+     "tokenAmount": "0.0021408656123769543471",
+     "tokenValue": "1.4389720813171422977",
+     "maxLtv": 0.7,
+     "liquidationLtv": 0.72,
+     "maxWithdrawableAmount": "0.0021408656123769543471",
+     "maxWithdrawableValue": "1.4389720813171422977",
+     "tokenPrice": 672.1449833179787
+    },
+    {
+     "reserve": "5AWpVYJvNASoUM8toSDQRcVyA9dvoUuFj5qNx9v32bjj",
+     "tokenMint": "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+     "tokenName": "cbBTC",
+     "tokenAmount": "0.20614452",
+     "tokenValue": "12350.36925990922032",
+     "maxLtv": 0.75,
+     "liquidationLtv": 0.8,
+     "maxWithdrawableAmount": "0.08634774295896555321",
+     "maxWithdrawableValue": "5173.1984449693399043",
+     "tokenPrice": 59911.217916
+    }
+   ]
+  },
+  "debt": {
+   "borrows": [
+    {
+     "reserve": "97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+     "tokenMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+     "tokenName": "USDC",
+     "tokenAmount": "6727.836721343105820500737571853036999281",
+     "tokenValue": "6726.758854621979441517235148686650424223",
+     "maxBorrowableAmount": "3884.4049368582823419",
+     "maxBorrowableValue": "3883.7826163433482765",
+     "tokenPrice": 0.99983979,
+     "borrowFactor": 1
+    }
+   ]
+  },
+  "currentLtv": 0.45345350025702724,
+  "maxLtv": 0.7152608371453146,
+  "liquidationLtv": 0.7735905947014984,
+  "closeFactor": 0.2
+ }
+}

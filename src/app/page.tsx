@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { Attribution } from "@/components/attribution";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { AssetLogo, Num, Panel, PremiumBadge, SessionPill } from "@/components/ui";
 import { bps, price, relativeTime, usdValue } from "@/lib/format";
@@ -71,6 +72,7 @@ async function Board() {
             </tbody>
           </table>
         </div>
+        <Attribution also="executable quotes by Jupiter" />
       </Panel>
 
       {snap.warnings.length > 0 ? (

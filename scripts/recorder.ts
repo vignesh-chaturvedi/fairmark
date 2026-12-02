@@ -12,13 +12,15 @@
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { recorderIntervalSec } from "../src/lib/config";
+import { historyRow } from "../src/lib/history";
 import { buildSnapshot, type Snapshot } from "../src/lib/snapshot";
 import type { Universe } from "../src/lib/universe";
 
 const DIR = path.join(process.cwd(), "data", "recordings");
+const HISTORY_DIR = path.join(DIR, "history");
 const UNIVERSE = path.join(process.cwd(), "data", "universe.json");
 const QUOTE_SIZE_USD = Number(process.env.RECORDER_QUOTE_SIZE_USD) || 1_000;
-const MAX_QUOTED = Number(process.env.RECORDER_MAX_QUOTED_TOKENS) || 30;
+const MAX_QUOTED = Number(process.env.RECORDER_MAX_QUOTED_TOKENS) || 50;
 
 let stopping = false;
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
@@ -79,9 +81,19 @@ async function cycle(n: number) {
     return;
   }
   const snap = await buildSnapshot(universe, { withQuotes: true, quoteSizeUsd: QUOTE_SIZE_USD, maxQuotedTokens: MAX_QUOTED });
-  await mkdir(DIR, { recursive: true });
+  await mkdir(HISTORY_DIR, { recursive: true });
   await writeAtomic(path.join(DIR, "latest.json"), JSON.stringify(snap));
   await appendFile(path.join(DIR, `${snap.t.slice(0, 10)}.jsonl`), JSON.stringify(compact(snap)) + "\n");
+  // Small per-asset premium history for the charts.
+  for (const a of snap.assets) {
+    const row = historyRow(
+      snap.t,
+      snap.session,
+      a.fair.value,
+      a.tokens.filter((t) => t.premiumBps && !t.suspect).map((t) => ({ mint: t.mint, ask: t.premiumBps!.ask, bid: t.premiumBps!.bid })),
+    );
+    if (Object.keys(row.tk).length) await appendFile(path.join(HISTORY_DIR, `${a.rwaId}.jsonl`), JSON.stringify(row) + "\n");
+  }
 
   const withFair = snap.assets.filter((a) => a.fair.value != null).length;
   const quoted = snap.assets.flatMap((a) => a.tokens).filter((t) => t.premiumBps);

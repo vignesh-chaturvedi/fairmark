@@ -146,12 +146,13 @@ export async function buildSnapshot(universe: Universe, opts: SnapshotOptions = 
     }
   }
 
-  // Executable quotes from Jupiter, highest liquidity first.
+  // Executable quotes from Jupiter: tokens that can carry a premium first, then by liquidity.
   const quotes = new Map<string, TwoSidedQuote>();
   const quoteErrors = new Map<string, string>();
   if (opts.withQuotes) {
+    const comparable = new Set(assets.flatMap((a) => a.tokens.filter((t) => unitInfo(a, t).comparable).map((t) => t.mint)));
     const toQuote = [...allTokens]
-      .sort((a, b) => b.liquidityUsd - a.liquidityUsd)
+      .sort((a, b) => Number(comparable.has(b.mint)) - Number(comparable.has(a.mint)) || b.liquidityUsd - a.liquidityUsd)
       .slice(0, opts.maxQuotedTokens ?? 40);
     for (const tok of toQuote) {
       const decimals = facts.get(tok.mint)?.decimals ?? tok.decimals;
@@ -262,7 +263,8 @@ export function tokenSnapshot({ tok, fairValue, facts, quote, units, poolLive, s
 
   return {
     mint: tok.mint,
-    symbol: tok.symbol,
+    // The mint's own metadata has the issuer's casing ("TSLAx"); CoinGecko symbols are lowercase.
+    symbol: facts?.symbol || tok.symbol.toUpperCase(),
     name: tok.name,
     issuerId: tok.issuerId,
     issuerName: tok.issuerName,

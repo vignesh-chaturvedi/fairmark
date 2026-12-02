@@ -215,6 +215,66 @@ export async function getPoolsMulti(network: string, addresses: string[]): Promi
   return pools;
 }
 
+// ---------- Wallets (Analyst plan; Solana supported since Dec 2026) ----------
+
+export interface WalletBalance {
+  network: string;
+  /** token mint */
+  address: string;
+  name: string;
+  symbol: string;
+  decimals: number;
+  coingecko_coin_id: string | null;
+  /** raw integer amount */
+  balance_raw: string;
+  /** balance_raw / 10^decimals: NOT scaled by any Token-2022 multiplier */
+  balance: string;
+  /** per raw token */
+  price_usd: string | null;
+  value_usd: string | null;
+  h24_price_change_percentage: string | null;
+  total_reserve_in_usd: string | null;
+}
+
+export interface WalletBalances {
+  wallet_address: string;
+  total_value_usd: string | null;
+  total_holdings: number;
+  balances: WalletBalance[];
+}
+
+/** A wallet's top holdings by value on the given networks. */
+export async function getWalletBalances(address: string, networks = "solana"): Promise<WalletBalances> {
+  const res = await onchain<{ data: { attributes: WalletBalances } }>(`/wallets/${address}/balances`, { networks });
+  return res.data.attributes;
+}
+
+export interface WalletTokenPnl {
+  network: string;
+  address: string;
+  symbol: string;
+  realized_pnl_usd: string | null;
+  unrealized_pnl_usd: string | null;
+  /** per raw token */
+  average_buy_price_usd: string | null;
+  total_buy_count: number | null;
+  total_sell_count: number | null;
+  total_buy_usd: string | null;
+  total_sell_usd: string | null;
+}
+
+export interface WalletPnl {
+  total_realized_pnl_usd: number | string | null;
+  total_unrealized_pnl_usd: number | string | null;
+  token_stats: WalletTokenPnl[];
+}
+
+/** Realized and unrealized PnL per token, from the wallet's DEX trades. */
+export async function getWalletPnl(address: string, networks = "solana"): Promise<WalletPnl> {
+  const res = await onchain<{ data: { attributes: WalletPnl } }>(`/wallets/${address}/pnl`, { networks });
+  return res.data.attributes;
+}
+
 /** "solana_<address>" -> "<address>" */
 export function stripNetwork(id: string): string {
   const i = id.indexOf("_");

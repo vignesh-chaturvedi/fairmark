@@ -2,7 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { Attribution } from "@/components/attribution";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { BuyAtFair } from "@/components/buy-at-fair";
+import { PremiumChart } from "@/components/premium-chart";
+import { getPremiumHistory } from "@/lib/server/history";
 import { AssetLogo, Num, Panel, PremiumBadge, SessionPill } from "@/components/ui";
 import { exclusionLabel, methodLabel } from "@/lib/fair-value";
 import { bps, funding, multiplier, pctDelta, price, relativeTime, shortAddress, usdValue } from "@/lib/format";
@@ -34,17 +38,70 @@ async function StockView({ params }: { params: PageProps<"/stock/[id]">["params"
     <>
       <AutoRefresh seconds={60} />
       <Header a={a} session={snap.session} sessionLabel={snap.sessionLabel} nextOpen={snap.nextRegularOpen} t={snap.t} />
+      <BuyAtFair
+        rwaId={a.rwaId}
+        symbol={a.symbol}
+        available={a.fair.value != null && a.tokens.some((t) => t.units?.comparable)}
+      />
+      <Suspense fallback={<p className="text-sm text-muted">Loading premium history…</p>}>
+        <HistoryPanel rwaId={a.rwaId} />
+      </Suspense>
       <Panel title="Solana tokens for this asset" aside={<>Executable quotes for a ${snap.quoteSizeUsd.toLocaleString("en-US")} trade</>}>
         <div className="grid gap-px bg-line sm:grid-cols-2">
           {a.tokens.map((t) => (
             <TokenCard key={t.mint} t={t} />
           ))}
         </div>
+        <Attribution also="executable quotes by Jupiter · multipliers read from Solana" />
       </Panel>
       <Pools a={a} />
       <Venues a={a} t={snap.t} />
       {snap.warnings.length > 0 ? <p className="text-xs text-warn">Partial data: {snap.warnings.join(" · ")}</p> : null}
     </>
+  );
+}
+
+const etWhen = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
+
+/** Premium vs fair value over the recorder's history, per Solana token. */
+async function HistoryPanel({ rwaId }: { rwaId: string }) {
+  const h = await getPremiumHistory(rwaId, 72);
+  if (!h) return null; // this machine has no recorder history for the asset yet
+  const hours = Math.round((h.to - h.from) / 3600_000);
+  return (
+    <Panel title={`Premium vs fair value, last ${hours >= 48 ? `${Math.round(hours / 24)} days` : `${hours} hours`}`} aside={<>Mid of a $1,000 round trip, per share</>}>
+      <div className="flex flex-col gap-3 p-4">
+        <ul className="flex flex-col gap-1 text-sm">
+          {h.series.map((s) => (
+            <li key={s.mint} className="text-muted">
+              <span className="font-medium text-ink">{s.symbol}</span> {s.issuerName}: latest <Num className="text-ink">{bps(s.stats.current)}</Num>
+              {s.stats.regularAvg != null ? (
+                <>
+                  {" · "}regular session avg <Num className="text-ink">{bps(s.stats.regularAvg)}</Num>
+                </>
+              ) : null}
+              {s.stats.offHoursAvg != null ? (
+                <>
+                  {" · "}US closed avg <Num className="text-ink">{bps(s.stats.offHoursAvg)}</Num>
+                </>
+              ) : null}
+              {s.stats.widest ? (
+                <>
+                  {" · "}widest <Num className="text-ink">{bps(s.stats.widest.value)}</Num> ({etWhen.format(s.stats.widest.t)} ET)
+                </>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        <PremiumChart
+          series={h.series.map((s) => ({ key: s.mint, label: s.symbol, sublabel: s.issuerName, points: s.points }))}
+          bands={h.bands}
+          from={h.from}
+          to={h.to}
+        />
+      </div>
+      <Attribution also="executable quotes by Jupiter" />
+    </Panel>
   );
 }
 
@@ -84,7 +141,7 @@ function Header({
             (<Num>{f.bandBps != null ? bps(f.bandBps).replace("+", "") : "--"}</Num> wide, {f.venuesUsed} venues)
           </span>
         </div>
-        <div className="flex flex-col gap-1 text-xs text-muted">
+        <div className="flex flex-col items-start gap-1 text-xs text-muted">
           <SessionPill session={session} label={sessionLabel} />
           <span>
             {methodLabel[f.method]} · updated <Num>{relativeTime(t)}</Num>
@@ -224,6 +281,7 @@ function Pools({ a }: { a: AssetSnapshot }) {
           </tbody>
         </table>
       </div>
+      <Attribution />
     </Panel>
   );
 }
@@ -272,6 +330,7 @@ function Venues({ a, t }: { a: AssetSnapshot; t: string }) {
           </tbody>
         </table>
       </div>
+      <Attribution />
     </Panel>
   );
 }

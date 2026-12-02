@@ -6,6 +6,10 @@ Tokenized stocks (xStocks, Ondo, Backpack Securities, PreStocks…) trade 24/7 o
 
 Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-tail) (CoinGecko API × Superteam), Trading & Financial Markets track. All code was written from 1 Dec 2026.
 
+**Live:** https://104-197-33-231.sslip.io (recording around the clock since 2 Dec 2026)
+
+![The board: fair value per share for every stock with Solana liquidity, and how far its cheapest Solana token is from it](docs/screenshots/board.png)
+
 ## Why this is harder than it looks
 
 A naive "premium tracker" compares a DEX price with the stock price. On 1 Dec 2026, during US market hours, that said **SPYx was 1.26% overpriced**. It wasn't:
@@ -15,6 +19,8 @@ A naive "premium tracker" compares a DEX price with the stock price. On 1 Dec 20
 3. **Last trade ≠ executable price.** A pool's last trade includes fees and direction. A real Jupiter round-trip quote, adjusted for the multiplier, put SPYx **within ~3 bps** of fair value per share.
 
 Fairmark handles all three.
+
+![SPYx (xStocks) and SPY (Backpack Securities) side by side: per-share buy and sell prices from Jupiter quotes, and each mint's dividend multiplier and issuer controls read from Solana](docs/screenshots/tokens.png)
 
 ## How it works
 
@@ -26,23 +32,30 @@ Fairmark handles all three.
 | Units | xStocks, Backpack and Ondo tokens are one share each; gold tokens are one troy ounce, except gram tokens (VNXAU), which are converted. Pre-IPO tokens (PreStocks, Tessera) use issuer-specific share ratios, so they are shown without a premium. Anything more than 10% from fair value is flagged as a probable unit mismatch and kept out of rankings. Pools with no trades in 24h are marked stale. |
 | Executable premium | Jupiter quote for a $1,000 buy and the matching sell: ask, bid and mid per share vs fair value, in basis points. |
 | Session clock | NYSE calendar with holidays, early closes and the 24/5 overnight session, so the app knows when stock tokens are the only live market. |
+| Premium history | The recorder appends every stock's per-token premiums (ask and bid vs fair value) every 4 minutes. Each stock page charts the last 3 days per issuer token, with US-closed hours shaded, plus the regular-session vs US-closed averages: is this token consistently rich or cheap, and does that change when the stock market shuts? |
+| Positions | For any wallet: every stock token valued at fair value 24/7, the USDC a real full-size sell on Solana would return right now (Jupiter), and PnL at fair. Share counts are raw balance × the onchain multiplier, matching what wallets display (CoinGecko reports raw balances). |
+| Shadow health | Kamino loans backed by stock tokens (xStocks, Sentora xStocks and Backpack markets). Lenders' stock oracles hold the last close while US markets are shut; Fairmark re-marks that collateral at 24/7 fair value and recomputes health with Kamino's own rule (debt vs Σ collateral × liquidation LTV). It shows health at the lender's prices vs at fair, each stock's liquidation price, and how far all stocks can fall together before liquidation. |
 
 ## How the CoinGecko API is used
 
 - **RWA endpoints**: `/rwas/issuers/list`, `/rwas/issuers/{id}`, `/rwas/list`, `/rwas/{id}?tokens=true&perps_market_data=true` to find every Solana token of every stock, by issuer.
 - **Derivatives**: `/derivatives?rwa_ids=…&contract_type=perpetual` (filters added Nov 2026) for perp price, index, funding and open interest per venue; `/derivatives/underlyings/list` to know which assets have perps.
 - **Onchain**: `/onchain/networks/solana/tokens/multi/{mints}?include=top_pools` for liquidity and pools; `/onchain/networks/solana/pools/multi/{pools}` for live pool data.
+- **Wallets** (Solana support added 1 Dec 2026): `/onchain/wallets/{address}/balances?networks=solana` finds every stock token a wallet holds, and `/onchain/wallets/{address}/pnl?networks=solana` gives realized and unrealized PnL from its DEX trades. Fairmark keeps CoinGecko's cost basis and re-marks it at fair value.
 - **Simple price**: SOL/USD for SOL-quoted pools.
 
 Without a key the app falls back to the public API and the public GeckoTerminal API (same response shape, lower limits). With the hackathon Analyst key it uses `pro-api.coingecko.com` for everything.
 
-Data is attributed as "Data by CoinGecko API" wherever it appears.
+Every panel that shows CoinGecko data carries a "Powered by CoinGecko API" link (per CoinGecko's attribution guide), next to credits for Jupiter quotes, Kamino loan data and Solana mint reads; the footer repeats it.
 
 ## How Solana is used
 
-- Reads Token-2022 mint accounts (`getMultipleAccounts`, `jsonParsed`) for `scaledUiAmountConfig`, `pausableConfig`, `permanentDelegate`, `transferHook` and `defaultAccountState`.
+- **Buy at fair.** Connect any Wallet Standard wallet (Phantom, Solflare, Backpack) and buy a stock with USDC. Fairmark quotes every issuer's token through Jupiter, picks the cheapest per share, and sets the swap's slippage so the **onchain minimum output** caps the worst fill at fair value + your limit (10/25/50 bps). Before building the transaction the server re-checks the quote against fair value *now*; if the market moves past the limit before the transaction lands, it fails instead of filling. Your wallet signs; Fairmark never holds funds.
+- Reads Token-2022 mint accounts (`getMultipleAccounts`, `jsonParsed`) for `scaledUiAmountConfig`, `pausableConfig`, `permanentDelegate`, `transferHook` and `defaultAccountState`. Paused tokens can't be bought.
 - Prices are executable Solana swaps quoted through Jupiter (USDC ↔ stock token, raw amounts).
 - All markets tracked are Solana DEX pools (Raydium, Orca, Meteora, Phoenix and others).
+
+![Nvidia: buy at fair picks the cheaper of two NVDA tokens per share and caps the worst fill at fair value + 25 bps; below, both tokens' premium history](docs/screenshots/stock.png)
 
 ## Run it
 
@@ -59,12 +72,26 @@ npm run dev                     # http://localhost:3000
 Other scripts:
 
 ```bash
-npm test                         # unit tests: market hours, mint parsing, fair value, pricing
+npm test                         # unit tests: market hours, mint parsing, fair value, pricing, buy guard, positions, shadow health, history
 npm run snapshot -- --quotes     # print one snapshot in the terminal
 npm run snapshot -- --asset tesla --quotes
+npm run backfill-history         # rebuild per-stock chart history from the daily recordings
 ```
 
 The board reads the recorder's latest snapshot when it is fresh (it carries executable quotes for every token). Without a running recorder it computes fair values live and shows indicative last-trade premiums. Stock pages always quote live.
+
+## Deploy (single VM)
+
+The app and the recorder share files on disk (`data/recordings/`), so the simplest production setup is one small VM running both, with Caddy for HTTPS:
+
+```bash
+# once, on a fresh Ubuntu 24.04 VM (2 GB RAM is enough): swap, Node 26, Caddy
+bash deploy/setup-vm.sh <your-hostname>        # e.g. 203-0-113-10.sslip.io
+# from your machine, every release: copy the working tree + .env.local, build, restart
+GCP_PROJECT=<project-id> deploy/deploy.sh
+```
+
+`deploy/fairmark-web.service` runs `next start` behind Caddy; `deploy/fairmark-recorder.service` records every 4 minutes (about 14k CoinGecko calls a day) and quotes the 50 most liquid comparable tokens through Jupiter each cycle, spaced to leave rate-limit room for buy quotes.
 
 ## Project layout
 
@@ -75,13 +102,19 @@ src/lib/solana/mint.ts    Token-2022 mint facts
 src/lib/jupiter.ts        executable two-sided quotes
 src/lib/market-hours.ts   NYSE session clock
 src/lib/snapshot.ts       puts it all together
+src/lib/buy-guard.ts      slippage that caps a buy at fair value + limit
+src/lib/positions.ts      wallet holdings at fair value
+src/lib/kamino.ts         Kamino Lend obligations and loans
+src/lib/shadow-health.ts  loan health re-marked at fair value
+src/lib/history.ts        premium history rows, series and stats
 scripts/discover.ts       builds the universe
-scripts/recorder.ts       records history
-src/app/                  Next.js 16 app (board + stock pages)
+scripts/recorder.ts       records snapshots and per-stock history
+src/app/                  Next.js 16 app (board, stock pages, positions, buy API)
+deploy/                   single-VM setup, deploy script, systemd units
 ```
 
 ## Status
 
-Scaffold: data engine, recorder and read-only board are working. Next: buy-at-fair execution with a premium guard, positions marked to fair value, Kamino "shadow health" for stock-backed loans, alerts.
+Working: data engine, recorder, board, stock pages with premium history, buy-at-fair, positions and Kamino shadow health. Next: alerts.
 
 Fair values, premiums and labels are Fairmark calculations, not CoinGecko fields. Nothing here is investment advice.
