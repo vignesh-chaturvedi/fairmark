@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f5f2;
+  --panel: #ffffff;
+  --panel-2: #f0eee9;
+  --border: #e3e0d8;
+  --text: #1b1a18;
+  --muted: #6d6a63;
+  --accent: #1f5f4a;
+  --rich: #b4530a;
+  --rich-bg: #fdf1e5;
+  --cheap: #0e7466;
+  --cheap-bg: #e5f5f1;
+  --fair: #4b5563;
+  --fair-bg: #eef0f2;
+  --warn: #9a3412;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0c0d;
+    --panel: #121416;
+    --panel-2: #181b1e;
+    --border: #23272c;
+    --text: #e8e9eb;
+    --muted: #8b9098;
+    --accent: #5fc3a1;
+    --rich: #f4a340;
+    --rich-bg: #2a1d0e;
+    --cheap: #3fd0bb;
+    --cheap-bg: #0c2622;
+    --fair: #a3a9b2;
+    --fair-bg: #1d2125;
+    --warn: #fb923c;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-rich: var(--rich);
+  --color-rich-bg: var(--rich-bg);
+  --color-cheap: var(--cheap);
+  --color-cheap-bg: var(--cheap-bg);
+  --color-fair: var(--fair);
+  --color-fair-bg: var(--fair-bg);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Every number: monospaced, tabular, so live updates never jitter. */
+.num {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
