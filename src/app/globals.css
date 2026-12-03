@@ -84,9 +84,41 @@ body {
     transform: none;
   }
 }
+/* Hero motion: bars grow in, numbers roll up. Off for reduced motion. */
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes roll-up {
+  from {
+    opacity: 0;
+    transform: translateY(105%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.anim-grow-x {
+  transform-origin: left;
+  animation: grow-x 900ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms) both;
+}
+.anim-roll-up {
+  display: inline-block;
+  animation: roll-up 650ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton::after {
     display: none;
+  }
+  .anim-grow-x,
+  .anim-roll-up {
+    animation: none;
   }
 }
 

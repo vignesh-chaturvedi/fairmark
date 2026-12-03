@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { UniverseAsset, UniverseToken } from "@/lib/universe";
 import { unitInfo } from "@/lib/units";
+import { BoardHeadline } from "./board-hero";
 import { LoadingStatus } from "./loading-status";
 import { Panel } from "./ui";
 
@@ -26,16 +27,36 @@ const TILE_SPANS = [
   ...Array(12).fill(""),
 ];
 
+/** The board while its snapshot loads: the real headline, then placeholders shaped like the hero and the map. */
 export function BoardSkeleton() {
   return (
     <>
-      <LoadingStatus
-        steps={[
-          "Reading every perpetual future on each stock via CoinGecko…",
-          "Reading dividend multipliers from each Solana mint…",
-          "Pricing each token against fair value…",
-        ]}
-      />
+      <section className="flex flex-col gap-6">
+        <LoadingStatus
+          steps={[
+            "Reading every perpetual future on each stock via CoinGecko…",
+            "Reading dividend multipliers from each Solana mint…",
+            "Pricing each token against fair value…",
+          ]}
+        />
+        <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
+          <BoardHeadline />
+          <div aria-hidden className="flex w-full max-w-sm flex-col gap-3 rounded-xl border border-line bg-panel p-4">
+            <span className="text-xs text-muted">How Solana prices them right now</span>
+            <Skeleton className="h-7 w-40" />
+            <Skeleton className="h-3 w-full" delay={120} />
+            <Skeleton className="h-3 w-2/3" delay={240} />
+          </div>
+        </div>
+        <div aria-hidden className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex flex-col gap-2 rounded-xl border border-line bg-panel px-4 py-3">
+              <Skeleton className="h-8 w-24" delay={i * 120} />
+              <Skeleton className="h-4 w-3/4" delay={i * 120} />
+            </div>
+          ))}
+        </div>
+      </section>
       <div aria-hidden className="grid grid-flow-dense auto-rows-[52px] grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-1.5">
         {TILE_SPANS.map((span, i) => (
           <span key={i} className={`skeleton rounded-lg ${span}`} style={stagger((i % 6) * 80)} />

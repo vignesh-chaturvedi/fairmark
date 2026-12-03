@@ -3,31 +3,19 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Attribution } from "@/components/attribution";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { BoardHero } from "@/components/board-hero";
 import { HeatLegend, MarketMap } from "@/components/market-map";
 import { BoardSkeleton } from "@/components/skeletons";
-import { AssetLogo, Num, Panel, PremiumBadge, SessionPill } from "@/components/ui";
+import { AssetLogo, Num, Panel, PremiumBadge } from "@/components/ui";
 import { boardQuote } from "@/lib/board";
-import { bps, price, relativeTime, usdValue } from "@/lib/format";
+import { bps, price, usdValue } from "@/lib/format";
+import { heroData } from "@/lib/hero";
 import type { AssetSnapshot } from "@/lib/snapshot";
 import { getBoardSnapshot } from "@/lib/server/data";
 
 export default function BoardPage() {
   return (
     <div className="flex flex-col gap-8">
-      <section className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
-        <div className="flex max-w-3xl flex-col gap-3">
-          <h1 className="text-4xl leading-[1.05] font-bold tracking-tight text-balance sm:text-[44px]">
-            What is every stock token on Solana really worth, right now?
-          </h1>
-          <p className="text-base text-pretty text-muted">
-            Each tile is a stock. Its size is its liquidity on Solana; its colour is how far the cheapest token is from a fair
-            value per share, priced from 24/7 perpetual futures and each mint&apos;s dividend multiplier.
-          </p>
-        </div>
-        <div className="w-full max-w-sm">
-          <HeatLegend />
-        </div>
-      </section>
       <Suspense fallback={<BoardSkeleton />}>
         <Board />
       </Suspense>
@@ -45,24 +33,20 @@ async function Board() {
   return (
     <>
       <AutoRefresh seconds={60} />
-      <div className="-mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
-        <SessionPill session={snap.session} label={snap.sessionLabel} />
-        {snap.session !== "regular" ? (
-          <span>
-            Regular session opens <Num>{relativeTime(snap.nextRegularOpen)}</Num>; fair value now comes from 24/7 perps.
-          </span>
-        ) : (
-          <span>Fair value tracks the venues&apos; live index prices.</span>
-        )}
-        <span>
-          Updated <Num>{relativeTime(snap.t)}</Num> ·{" "}
-          {snap.source === "recorder"
-            ? `executable quotes at $${snap.quoteSizeUsd.toLocaleString("en-US")}`
-            : "indicative pool prices (recorder offline)"}
-        </span>
-      </div>
+      <BoardHero snap={snap} data={heroData(assets)} />
 
-      <MarketMap assets={assets} />
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
+          <p className="max-w-xl text-sm text-pretty text-muted">
+            Each tile is a stock: its size is its liquidity on Solana, its colour how far its cheapest token trades from fair
+            value.
+          </p>
+          <div className="w-full max-w-sm">
+            <HeatLegend />
+          </div>
+        </div>
+        <MarketMap assets={assets} />
+      </div>
 
       <div className="-mt-4 flex flex-wrap justify-between gap-x-6 gap-y-1 text-xs text-muted">
         <p>
