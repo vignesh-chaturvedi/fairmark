@@ -25,7 +25,7 @@ export function WalletButton() {
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="flex items-center gap-2 rounded-md border border-line bg-panel px-2.5 py-1.5 text-sm hover:bg-panel-2"
+          className="flex min-h-10 items-center gap-2 rounded-lg border border-line bg-panel px-3 text-sm hover:bg-panel-2"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={wallet.icon} alt="" width={16} height={16} className="size-4" />
@@ -63,9 +63,15 @@ export function WalletButton() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         disabled={connecting}
-        className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:opacity-90 disabled:opacity-60"
+        className="min-h-10 rounded-lg bg-accent px-4 text-sm font-semibold whitespace-nowrap text-bg hover:opacity-90 disabled:opacity-60"
       >
-        {connecting ? "Connecting…" : "Connect wallet"}
+        {connecting ? (
+          "Connecting…"
+        ) : (
+          <>
+            Connect<span className="hidden sm:inline"> wallet</span>
+          </>
+        )}
       </button>
       {open ? (
         <div className="absolute right-0 z-10 mt-1 w-60 rounded-md border border-line bg-panel p-1 text-sm shadow-lg">

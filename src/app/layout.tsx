@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import Link from "next/link";
+import { Suspense } from "react";
+import { NavLinks, NavLinksFallback } from "@/components/nav-links";
 import { WalletButton } from "@/components/wallet/wallet-button";
 import { WalletProvider } from "@/components/wallet/wallet-context";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const sans = Space_Grotesk({ variable: "--font-space-grotesk", subsets: ["latin"] });
+const mono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Fairmark — 24/7 fair value for tokenized stocks on Solana",
@@ -16,43 +18,45 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <WalletProvider>
-        <header className="border-b border-line bg-panel">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3">
-            <Link href="/" className="flex items-baseline gap-2">
-              <span className="text-lg font-semibold tracking-tight">Fairmark</span>
-              <span className="hidden text-sm text-muted sm:inline">24/7 fair value for stocks on Solana</span>
-            </Link>
-            <nav className="flex items-center gap-4 text-sm text-muted">
-              <Link className="hover:text-ink" href="/positions">
-                Positions
+          <header className="border-b border-line bg-panel">
+            <div className="mx-auto flex min-h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-8">
+              <Link href="/" className="flex min-h-11 items-center gap-2.5">
+                <span aria-hidden className="flex items-end gap-0.5">
+                  <span className="block h-3.5 w-[5px] rounded-[1px] bg-[#2f6cc9]" />
+                  <span className="block h-5 w-[5px] rounded-[1px] bg-[#8a94a6]" />
+                  <span className="block h-2.5 w-[5px] rounded-[1px] bg-[#b9541a]" />
+                </span>
+                <span className="text-xl font-bold tracking-tight">fairmark</span>
+                <span className="hidden text-sm text-muted lg:inline">24/7 fair value for stocks on Solana</span>
               </Link>
-              <Link className="hidden hover:text-ink sm:inline" href="/#how-it-works">
-                How it works
-              </Link>
-              <WalletButton />
-            </nav>
-          </div>
-        </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
-        <footer className="border-t border-line text-xs text-muted">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p>
-              <a
-                className="underline hover:text-ink"
-                href="https://www.coingecko.com/en/api?utm_source=fairmark&utm_medium=referral"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Powered by CoinGecko API
-              </a>{" "}
-              · quotes by Jupiter · loans from Kamino · mint data from Solana
-            </p>
-            <p>Fair values, premiums and labels are Fairmark calculations, not CoinGecko fields. Not investment advice.</p>
-          </div>
-        </footer>
+              <nav aria-label="Main" className="flex items-center gap-4 sm:gap-6">
+                <Suspense fallback={<NavLinksFallback />}>
+                  <NavLinks />
+                </Suspense>
+                <WalletButton />
+              </nav>
+            </div>
+          </header>
+          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-8 sm:py-8">{children}</main>
+          <footer className="border-t border-line bg-panel text-xs text-muted">
+            <div className="mx-auto flex w-full max-w-7xl flex-col gap-1 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+              <p>
+                <a
+                  className="underline hover:text-ink"
+                  href="https://www.coingecko.com/en/api?utm_source=fairmark&utm_medium=referral"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Powered by CoinGecko API
+                </a>{" "}
+                · quotes by Jupiter · loans from Kamino · mint data from Solana
+              </p>
+              <p>Fair values, premiums and labels are Fairmark calculations, not CoinGecko fields. Not investment advice.</p>
+            </div>
+          </footer>
         </WalletProvider>
       </body>
     </html>

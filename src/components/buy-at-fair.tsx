@@ -123,29 +123,29 @@ export function BuyAtFair({ rwaId, symbol, available }: { rwaId: string; symbol:
   return (
     <Panel title="Buy at fair" aside={<>Never pays more than fair value + your limit</>}>
       <div className="flex flex-col gap-4 p-4">
-        <div className="flex flex-wrap items-end gap-4">
+        <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-xs text-muted">
             Amount (USDC)
-            <span className="flex items-center rounded-md border border-line bg-bg px-2 focus-within:border-accent">
+            <span className="flex min-h-11 items-center rounded-lg border border-line bg-bg px-3 focus-within:border-ink">
               <span className="text-muted">$</span>
               <input
                 inputMode="decimal"
                 value={usd}
                 onChange={(e) => setUsd(e.target.value.replace(/[^0-9.]/g, ""))}
-                className="num w-24 bg-transparent px-1 py-1.5 text-sm text-ink outline-none"
+                className="num w-24 bg-transparent px-1 py-1.5 text-base text-ink outline-none"
                 aria-label="Amount in USDC"
               />
             </span>
           </label>
           <div className="flex flex-col gap-1 text-xs text-muted">
             Max premium over fair value
-            <div className="flex overflow-hidden rounded-md border border-line" role="group" aria-label="Max premium">
+            <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-line" role="group" aria-label="Max premium">
               {LIMIT_PRESETS.map((p) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => setLimit(p)}
-                  className={`num px-3 py-1.5 text-sm ${limit === p ? "bg-accent text-bg" : "bg-bg text-ink hover:bg-panel-2"}`}
+                  className={`num min-h-11 px-3 text-sm ${limit === p ? "bg-accent text-bg" : "bg-bg text-ink hover:bg-panel-2"}`}
                   aria-pressed={limit === p}
                 >
                   {p} bps
@@ -157,7 +157,7 @@ export function BuyAtFair({ rwaId, symbol, available }: { rwaId: string; symbol:
             type="button"
             onClick={() => void fetchQuote()}
             disabled={busy || !(amount >= 1)}
-            className="rounded-md border border-line bg-panel-2 px-3 py-1.5 text-sm hover:bg-bg disabled:opacity-50"
+            className="min-h-11 rounded-lg border border-line bg-panel px-4 text-sm font-medium hover:bg-panel-2 disabled:opacity-50"
           >
             {phase === "quoting" ? "Finding the best price…" : quote ? "Refresh price" : "Get price"}
           </button>
@@ -169,36 +169,26 @@ export function BuyAtFair({ rwaId, symbol, available }: { rwaId: string; symbol:
               Fair value <Num className="text-ink">{price(fair.value)}</Num> per share from {fair.venuesUsed} perp venues ·{" "}
               {fair.sessionLabel}
             </p>
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted">
-                <tr>
-                  <th className="py-1 font-medium">Solana token</th>
-                  <th className="py-1 text-right font-medium">You pay / share</th>
-                  <th className="py-1 font-medium">&nbsp;vs fair</th>
-                  <th className="py-1 font-medium">Route</th>
-                </tr>
-              </thead>
-              <tbody>
-                {quote.candidates.map((c) => (
-                  <tr key={c.mint} className={c.mint === best?.mint ? "font-medium" : "text-muted"}>
-                    <td className="py-1">
-                      {c.symbol} <span className="text-xs text-muted">{c.issuerName}</span>
-                      {c.mint === best?.mint ? <span className="ml-1 text-xs text-cheap">best</span> : null}
-                    </td>
-                    <td className="py-1 text-right">
-                      <Num>{price(c.askPerShare)}</Num>
-                    </td>
-                    <td className="py-1">
-                      &nbsp;<PremiumBadge value={c.premiumBps} />
-                    </td>
-                    <td className="py-1 text-xs text-muted">{c.route.join(" → ")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="flex flex-col divide-y divide-line border-y border-line" aria-label="You pay per share, by Solana token">
+              {quote.candidates.map((c) => (
+                <li key={c.mint} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2">
+                  <span className={c.mint === best?.mint ? "font-semibold" : "text-muted"}>
+                    {c.symbol} <span className="text-xs font-normal text-muted">{c.issuerName}</span>
+                    {c.mint === best?.mint ? (
+                      <span className="ml-1.5 rounded bg-ink px-1.5 py-0.5 text-[11px] font-semibold text-bg">best</span>
+                    ) : null}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Num className={c.mint === best?.mint ? "text-ink" : "text-muted"}>{price(c.askPerShare)}</Num>
+                    <PremiumBadge value={c.premiumBps} />
+                  </span>
+                  <span className="w-full text-xs text-muted">{c.route.join(" → ")}</span>
+                </li>
+              ))}
+            </ul>
 
             {quote.ok && best && quote.guard ? (
-              <div className="rounded-md border border-line bg-bg p-3">
+              <div className="rounded-lg border border-line bg-bg p-3">
                 <p>
                   You get about <Num>{tokenAmount(best.tokensOut, best.askPerShare)}</Num> {best.symbol}, and at least{" "}
                   <Num>{tokenAmount(best.minTokensOut, best.askPerShare)}</Num>.
@@ -226,13 +216,13 @@ export function BuyAtFair({ rwaId, symbol, available }: { rwaId: string; symbol:
           <p className="text-sm text-warn">{quote.reason}</p>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-3" aria-live="polite">
+        <div className="flex flex-col gap-2" aria-live="polite">
           {!account ? (
             <button
               type="button"
               onClick={() => wallets[0] && void connect(wallets[0])}
               disabled={wallets.length === 0}
-              className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-bg hover:opacity-90 disabled:opacity-50"
+              className="min-h-12 w-full rounded-lg bg-accent px-4 text-sm font-semibold text-bg hover:opacity-90 disabled:opacity-50"
               title={wallets.length === 0 ? "Install Phantom, Solflare or Backpack" : undefined}
             >
               {wallets.length === 0 ? "No Solana wallet found" : `Connect ${wallets[0].name} to buy`}
@@ -242,7 +232,7 @@ export function BuyAtFair({ rwaId, symbol, available }: { rwaId: string; symbol:
               type="button"
               onClick={() => void buy()}
               disabled={busy || !quote?.ok || notEnoughUsdc || notEnoughSol}
-              className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-bg hover:opacity-90 disabled:opacity-50"
+              className="min-h-12 w-full rounded-lg bg-accent px-4 text-sm font-semibold text-bg hover:opacity-90 disabled:opacity-50"
             >
               {phase === "building"
                 ? "Checking against fair value…"

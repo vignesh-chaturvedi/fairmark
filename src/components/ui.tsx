@@ -50,18 +50,19 @@ export function PremiumBadge({
   );
 }
 
-const sessionTone: Record<Session, string> = {
-  regular: "bg-cheap-bg text-cheap",
-  pre: "bg-fair-bg text-fair",
-  post: "bg-fair-bg text-fair",
-  overnight: "bg-fair-bg text-fair",
-  closed: "bg-rich-bg text-rich",
+/** Green dot while the US regular session is open, grey otherwise. */
+const sessionDot: Record<Session, string> = {
+  regular: "bg-[#12a150]",
+  pre: "bg-[#8a94a6]",
+  post: "bg-[#8a94a6]",
+  overnight: "bg-[#8a94a6]",
+  closed: "bg-[#8a94a6]",
 };
 
 export function SessionPill({ session, label }: { session: Session; label: string }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${sessionTone[session]}`}>
-      <span aria-hidden className="size-1.5 rounded-full bg-current" />
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-panel px-2.5 py-1 text-xs font-medium text-ink">
+      <span aria-hidden className={`size-2 rounded-full ${sessionDot[session]}`} />
       {label}
     </span>
   );
@@ -69,9 +70,9 @@ export function SessionPill({ session, label }: { session: Session; label: strin
 
 export function Panel({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-line bg-panel">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-        <h2 className="text-sm font-semibold">{title}</h2>
+    <section className="overflow-hidden rounded-xl border border-line bg-panel">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
+        <h2 className="text-[15px] font-semibold">{title}</h2>
         {aside ? <div className="text-xs text-muted">{aside}</div> : null}
       </div>
       {children}
@@ -79,8 +80,10 @@ export function Panel({ title, children, aside }: { title: string; children: Rea
   );
 }
 
-export function AssetLogo({ src, alt }: { src: string | null; alt: string }) {
-  if (!src) return <span className="inline-block size-6 rounded-full bg-panel-2" aria-hidden />;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} width={24} height={24} className="size-6 rounded-full" loading="lazy" />;
+export function AssetLogo({ src, alt, size = 24 }: { src: string | null; alt: string; size?: number }) {
+  if (!src) return <span className="inline-block shrink-0 rounded-full bg-panel-2" style={{ width: size, height: size }} aria-hidden />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} width={size} height={size} className="shrink-0 rounded-full" style={{ width: size, height: size }} loading="lazy" />
+  );
 }

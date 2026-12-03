@@ -6,6 +6,7 @@ import { Attribution } from "@/components/attribution";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { BuyAtFair } from "@/components/buy-at-fair";
 import { PremiumChart } from "@/components/premium-chart";
+import { TokenGauge } from "@/components/token-gauge";
 import { getPremiumHistory } from "@/lib/server/history";
 import { AssetLogo, Num, Panel, PremiumBadge, SessionPill } from "@/components/ui";
 import { exclusionLabel, methodLabel } from "@/lib/fair-value";
@@ -16,8 +17,8 @@ import { getAssetSnapshot } from "@/lib/server/data";
 export default function StockPage(props: PageProps<"/stock/[id]">) {
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/" className="text-sm text-muted hover:text-ink">
-        ← All stocks
+      <Link href="/" className="-my-2 flex min-h-11 items-center self-start text-sm text-muted hover:text-ink">
+        ← Market
       </Link>
       <Suspense fallback={<p className="text-sm text-muted">Quoting every Solana token for this stock…</p>}>
         <StockView params={props.params} />
@@ -34,18 +35,36 @@ async function StockView({ params }: { params: PageProps<"/stock/[id]">["params"
   const a = snap?.assets[0];
   if (!snap || !a) notFound();
 
+  // One colour per comparable token, shared by the gauge and the history chart.
+  const colorOf: Record<string, string> = Object.fromEntries(
+    a.tokens.filter((t) => t.units?.comparable).map((t, i) => [t.mint, `var(--series-${(i % 5) + 1})`]),
+  );
+
   return (
     <>
       <AutoRefresh seconds={60} />
       <Header a={a} session={snap.session} sessionLabel={snap.sessionLabel} nextOpen={snap.nextRegularOpen} t={snap.t} />
-      <BuyAtFair
-        rwaId={a.rwaId}
-        symbol={a.symbol}
-        available={a.fair.value != null && a.tokens.some((t) => t.units?.comparable)}
-      />
-      <Suspense fallback={<p className="text-sm text-muted">Loading premium history…</p>}>
-        <HistoryPanel rwaId={a.rwaId} />
-      </Suspense>
+      <TokenGauge tokens={a.tokens} colorOf={colorOf} quoteSizeUsd={snap.quoteSizeUsd} />
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="flex min-w-0 flex-[999_1_560px] flex-col">
+          <Suspense
+            fallback={
+              <Panel title="Premium vs fair value">
+                <p className="px-4 py-3 text-sm text-muted">Loading premium history…</p>
+              </Panel>
+            }
+          >
+            <HistoryPanel rwaId={a.rwaId} colorOf={colorOf} />
+          </Suspense>
+        </div>
+        <div className="min-w-0 flex-[1_1_340px]">
+          <BuyAtFair
+            rwaId={a.rwaId}
+            symbol={a.symbol}
+            available={a.fair.value != null && a.tokens.some((t) => t.units?.comparable)}
+          />
+        </div>
+      </div>
       <Panel title="Solana tokens for this asset" aside={<>Executable quotes for a ${snap.quoteSizeUsd.toLocaleString("en-US")} trade</>}>
         <div className="grid gap-px bg-line sm:grid-cols-2">
           {a.tokens.map((t) => (
@@ -64,40 +83,64 @@ async function StockView({ params }: { params: PageProps<"/stock/[id]">["params"
 const etWhen = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
 
 /** Premium vs fair value over the recorder's history, per Solana token. */
-async function HistoryPanel({ rwaId }: { rwaId: string }) {
+async function HistoryPanel({ rwaId, colorOf }: { rwaId: string; colorOf: Record<string, string> }) {
   const h = await getPremiumHistory(rwaId, 72);
-  if (!h) return null; // this machine has no recorder history for the asset yet
+  if (!h) {
+    // This machine has no recorder history for the asset yet.
+    return (
+      <Panel title="Premium vs fair value">
+        <p className="px-4 py-3 text-sm text-muted">History appears once the recorder has a few hours of data for this stock.</p>
+      </Panel>
+    );
+  }
   const hours = Math.round((h.to - h.from) / 3600_000);
   return (
     <Panel title={`Premium vs fair value, last ${hours >= 48 ? `${Math.round(hours / 24)} days` : `${hours} hours`}`} aside={<>Mid of a $1,000 round trip, per share</>}>
       <div className="flex flex-col gap-3 p-4">
-        <ul className="flex flex-col gap-1 text-sm">
-          {h.series.map((s) => (
-            <li key={s.mint} className="text-muted">
-              <span className="font-medium text-ink">{s.symbol}</span> {s.issuerName}: latest <Num className="text-ink">{bps(s.stats.current)}</Num>
-              {s.stats.regularAvg != null ? (
-                <>
-                  {" · "}regular session avg <Num className="text-ink">{bps(s.stats.regularAvg)}</Num>
-                </>
-              ) : null}
-              {s.stats.offHoursAvg != null ? (
-                <>
-                  {" · "}US closed avg <Num className="text-ink">{bps(s.stats.offHoursAvg)}</Num>
-                </>
-              ) : null}
-              {s.stats.widest ? (
-                <>
-                  {" · "}widest <Num className="text-ink">{bps(s.stats.widest.value)}</Num> ({etWhen.format(s.stats.widest.t)} ET)
-                </>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[480px] text-sm" aria-label="Premium summary per token, bps vs fair value">
+            <thead className="text-left text-xs text-muted">
+              <tr>
+                <th className="pb-1.5 font-medium">Token</th>
+                <th className="pb-1.5 text-right font-medium">Latest</th>
+                <th className="pb-1.5 text-right font-medium">Regular avg</th>
+                <th className="pb-1.5 text-right font-medium">US closed avg</th>
+                <th className="pb-1.5 text-right font-medium">Widest</th>
+              </tr>
+            </thead>
+            <tbody>
+              {h.series.map((s) => (
+                <tr key={s.mint} className="border-t border-line">
+                  <td className="py-1.5">
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden className="inline-block h-0.5 w-4 rounded-full" style={{ background: colorOf[s.mint] ?? "var(--series-1)" }} />
+                      <span className="font-semibold">{s.symbol}</span>
+                      <span className="text-xs text-muted">{s.issuerName}</span>
+                    </span>
+                  </td>
+                  <td className="py-1.5 text-right">
+                    <Num>{bps(s.stats.current).replace(" bps", "")}</Num>
+                  </td>
+                  <td className="py-1.5 text-right">
+                    <Num className="text-muted">{bps(s.stats.regularAvg).replace(" bps", "")}</Num>
+                  </td>
+                  <td className="py-1.5 text-right">
+                    <Num className="text-muted">{bps(s.stats.offHoursAvg).replace(" bps", "")}</Num>
+                  </td>
+                  <td className="py-1.5 text-right" title={s.stats.widest ? `${etWhen.format(s.stats.widest.t)} ET` : undefined}>
+                    <Num className="text-muted">{s.stats.widest ? bps(s.stats.widest.value).replace(" bps", "") : "--"}</Num>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <PremiumChart
-          series={h.series.map((s) => ({ key: s.mint, label: s.symbol, sublabel: s.issuerName, points: s.points }))}
+          series={h.series.map((s) => ({ key: s.mint, label: s.symbol, sublabel: s.issuerName, points: s.points, color: colorOf[s.mint] }))}
           bands={h.bands}
           from={h.from}
           to={h.to}
+          legend={false}
         />
       </div>
       <Attribution also="executable quotes by Jupiter" />
@@ -119,29 +162,33 @@ function Header({
   t: string;
 }) {
   const f = a.fair;
+  const n = a.tokens.length;
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <AssetLogo src={a.image} alt="" />
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {a.name} <span className="text-muted">{a.symbol}</span>
-        </h1>
+    <section className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+      <div className="flex items-center gap-4">
+        <AssetLogo src={a.image} alt="" size={52} />
+        <div className="flex flex-col gap-1">
+          <h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl">{a.symbol}</h1>
+          <p className="text-muted">
+            {a.name} · {n} {n === 1 ? "token" : "tokens"} on Solana
+          </p>
+        </div>
       </div>
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-        <div>
-          <div className="text-xs text-muted">Fair value per share</div>
-          <Num className="text-3xl font-semibold">{price(f.value)}</Num>
-        </div>
-        <div className="text-sm">
-          <div className="text-xs text-muted">Venue range (25th–75th pct, by open interest)</div>
-          <Num>
-            {price(f.low)} – {price(f.high)}
-          </Num>{" "}
-          <span className="text-xs text-muted">
-            (<Num>{f.bandBps != null ? bps(f.bandBps).replace("+", "") : "--"}</Num> wide, {f.venuesUsed} venues)
+      <div className="flex flex-col gap-1.5 sm:items-end sm:text-right">
+        <span className="text-sm text-muted">Fair value per share</span>
+        <Num className="text-5xl leading-none font-semibold tracking-tight">{price(f.value)}</Num>
+        {f.value != null ? (
+          <span className="text-sm text-muted">
+            {f.venuesUsed} venues · middle half{" "}
+            <Num>
+              {price(f.low)}–{price(f.high)}
+            </Num>{" "}
+            (<Num>{f.bandBps != null ? bps(f.bandBps).replace("+", "") : "--"}</Num> wide)
           </span>
-        </div>
-        <div className="flex flex-col items-start gap-1 text-xs text-muted">
+        ) : (
+          <span className="text-sm text-muted">No perpetual futures trade on this asset yet.</span>
+        )}
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted sm:justify-end">
           <SessionPill session={session} label={sessionLabel} />
           <span>
             {methodLabel[f.method]} · updated <Num>{relativeTime(t)}</Num>
@@ -152,7 +199,7 @@ function Header({
               </>
             ) : null}
           </span>
-        </div>
+        </span>
       </div>
     </section>
   );

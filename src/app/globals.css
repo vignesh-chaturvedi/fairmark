@@ -1,55 +1,32 @@
 @import "tailwindcss";
 
+/* Light "market map" theme. Light only: the map's heat colours are tuned for a light ground. */
 :root {
-  --bg: #f6f5f2;
+  color-scheme: light;
+  --bg: #f6f7f9;
   --panel: #ffffff;
-  --panel-2: #f0eee9;
-  --border: #e3e0d8;
-  --text: #1b1a18;
-  --muted: #6d6a63;
-  --accent: #1f5f4a;
-  --rich: #b4530a;
-  --rich-bg: #fdf1e5;
-  --cheap: #0e7466;
-  --cheap-bg: #e5f5f1;
-  --fair: #4b5563;
-  --fair-bg: #eef0f2;
-  --warn: #9a3412;
-  /* Chart series: validated categorical palette (fixed order), light surface */
-  --series-1: #257de0;
-  --series-2: #f47230;
-  --series-3: #00b894;
-  --series-4: #f2a600;
-  --series-5: #ee7fac;
-  --grid: #ece9e2;
-  --band: #f4f2ed;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b0c0d;
-    --panel: #121416;
-    --panel-2: #181b1e;
-    --border: #23272c;
-    --text: #e8e9eb;
-    --muted: #8b9098;
-    --accent: #5fc3a1;
-    --rich: #f4a340;
-    --rich-bg: #2a1d0e;
-    --cheap: #3fd0bb;
-    --cheap-bg: #0c2622;
-    --fair: #a3a9b2;
-    --fair-bg: #1d2125;
-    --warn: #fb923c;
-    /* Same hues stepped for the dark surface (validated against #121416) */
-    --series-1: #338ced;
-    --series-2: #e76624;
-    --series-3: #00a888;
-    --series-4: #d28e05;
-    --series-5: #e24d8b;
-    --grid: #22262b;
-    --band: #171a1d;
-  }
+  --panel-2: #f0f2f6;
+  --border: #e3e7ee;
+  --text: #121722;
+  --muted: #5b6578;
+  --accent: #121722;
+  --rich: #a84a0e;
+  --rich-bg: #fdeee2;
+  --cheap: #1d5bbf;
+  --cheap-bg: #e6eefb;
+  --fair: #4a5468;
+  --fair-bg: #eef1f5;
+  --warn: #b4410c;
+  /* Chart series: validated categorical palette in fixed order. No blue or orange: those mean cheap and rich. */
+  --series-1: #6d5bd0;
+  --series-2: #0a9a80;
+  --series-3: #a87a00;
+  --series-4: #cf3f86;
+  --series-5: #3f8f2a;
+  --grid: #e9ecf1;
+  --band: #aab3c2;
+  --rich-tint: #fdf5ef;
+  --cheap-tint: #eff4fc;
 }
 
 @theme inline {
@@ -67,19 +44,19 @@
   --color-fair: var(--fair);
   --color-fair-bg: var(--fair-bg);
   --color-warn: var(--warn);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-space-grotesk);
+  --font-mono: var(--font-jetbrains-mono);
 }
 
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Every number: monospaced, tabular, so live updates never jitter. */
 .num {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

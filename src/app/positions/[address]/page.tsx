@@ -46,7 +46,7 @@ async function PositionsView({ params }: { params: PageProps<"/positions/[addres
     <>
       <AutoRefresh seconds={90} />
       <section className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-4xl leading-[1.05] font-bold tracking-tight">
           Positions{" "}
           <a className="num text-base font-normal text-muted underline" href={`https://solscan.io/account/${address}`} target="_blank" rel="noreferrer">
             {shortAddress(address)}

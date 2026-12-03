@@ -8,7 +8,7 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 
 **Live:** https://104-197-33-231.sslip.io (recording around the clock since 2 Dec 2026)
 
-![The board: fair value per share for every stock with Solana liquidity, and how far its cheapest Solana token is from it](docs/screenshots/board.png)
+![The board: a market map of every stock with Solana liquidity, each tile sized by its liquidity and coloured by how far its cheapest Solana token trades from fair value (blue cheap, orange rich)](docs/screenshots/board.png)
 
 ## Why this is harder than it looks
 
@@ -32,7 +32,8 @@ Fairmark handles all three.
 | Units | xStocks, Backpack and Ondo tokens are one share each; gold tokens are one troy ounce, except gram tokens (VNXAU), which are converted. Pre-IPO tokens (PreStocks, Tessera) use issuer-specific share ratios, so they are shown without a premium. Anything more than 10% from fair value is flagged as a probable unit mismatch and kept out of rankings. Pools with no trades in 24h are marked stale. |
 | Executable premium | Jupiter quote for a $1,000 buy and the matching sell: ask, bid and mid per share vs fair value, in basis points. |
 | Session clock | NYSE calendar with holidays, early closes and the 24/5 overnight session, so the app knows when stock tokens are the only live market. |
-| Premium history | The recorder appends every stock's per-token premiums (ask and bid vs fair value) every 4 minutes. Each stock page charts the last 3 days per issuer token, with US-closed hours shaded, plus the regular-session vs US-closed averages: is this token consistently rich or cheap, and does that change when the stock market shuts? |
+| Market map | The board draws every priced stock as a tile: size is its Solana liquidity, colour is its cheapest token's executable premium (blue cheap, orange rich, neutral within ±15 bps, darker past 30 and 60). Stocks with only a last trade stay grey, so colour always means a real quote. The full table sits below. Each stock page shows where every token's sell and buy prices sit against fair value. |
+| Premium history | The recorder appends every stock's per-token premiums (ask and bid vs fair value) every 4 minutes. Each stock page charts the last 3 days per issuer token, with US-closed hours marked under the axis, plus the regular-session vs US-closed averages: is this token consistently rich or cheap, and does that change when the stock market shuts? |
 | Positions | For any wallet: every stock token valued at fair value 24/7, the USDC a real full-size sell on Solana would return right now (Jupiter), and PnL at fair. Share counts are raw balance × the onchain multiplier, matching what wallets display (CoinGecko reports raw balances). |
 | Shadow health | Kamino loans backed by stock tokens (xStocks, Sentora xStocks and Backpack markets). Lenders' stock oracles hold the last close while US markets are shut; Fairmark re-marks that collateral at 24/7 fair value and recomputes health with Kamino's own rule (debt vs Σ collateral × liquidation LTV). It shows health at the lender's prices vs at fair, each stock's liquidation price, and how far all stocks can fall together before liquidation. |
 
@@ -55,7 +56,7 @@ Every panel that shows CoinGecko data carries a "Powered by CoinGecko API" link 
 - Prices are executable Solana swaps quoted through Jupiter (USDC ↔ stock token, raw amounts).
 - All markets tracked are Solana DEX pools (Raydium, Orca, Meteora, Phoenix and others).
 
-![Nvidia: buy at fair picks the cheaper of two NVDA tokens per share and caps the worst fill at fair value + 25 bps; below, both tokens' premium history](docs/screenshots/stock.png)
+![Tesla: where each TSLA token's sell and buy prices sit against fair value, both tokens' premium history, and buy at fair picking the cheaper token with the worst fill capped at fair value + 25 bps](docs/screenshots/stock.png)
 
 ## Run it
 
@@ -72,7 +73,7 @@ npm run dev                     # http://localhost:3000
 Other scripts:
 
 ```bash
-npm test                         # unit tests: market hours, mint parsing, fair value, pricing, buy guard, positions, shadow health, history
+npm test                         # unit tests: market hours, mint parsing, fair value, pricing, buy guard, positions, shadow health, history, map colours
 npm run snapshot -- --quotes     # print one snapshot in the terminal
 npm run snapshot -- --asset tesla --quotes
 npm run backfill-history         # rebuild per-stock chart history from the daily recordings
@@ -107,6 +108,8 @@ src/lib/positions.ts      wallet holdings at fair value
 src/lib/kamino.ts         Kamino Lend obligations and loans
 src/lib/shadow-health.ts  loan health re-marked at fair value
 src/lib/history.ts        premium history rows, series and stats
+src/lib/heat.ts           market-map colours (contrast-checked)
+src/components/           market map, token gauge, premium chart, buy panel, wallet
 scripts/discover.ts       builds the universe
 scripts/recorder.ts       records snapshots and per-stock history
 src/app/                  Next.js 16 app (board, stock pages, positions, buy API)
@@ -115,6 +118,6 @@ deploy/                   single-VM setup, deploy script, systemd units
 
 ## Status
 
-Working: data engine, recorder, board, stock pages with premium history, buy-at-fair, positions and Kamino shadow health. Next: alerts.
+Working: data engine, recorder, market-map board, stock pages with token gauge and premium history, buy-at-fair, positions and Kamino shadow health. Next: alerts.
 
 Fair values, premiums and labels are Fairmark calculations, not CoinGecko fields. Nothing here is investment advice.

@@ -1,5 +1,5 @@
 import "server-only";
-import { guardSlippageBps, limitPerShare, LIMITS, pricePerShare, withinLimit, worstPerShare } from "../buy-guard";
+import { GUARD_CUSHION_BPS, guardSlippageBps, limitPerShare, LIMITS, pricePerShare, withinLimit, worstPerShare } from "../buy-guard";
 import { getDerivativesForRwas } from "../coingecko";
 import { computeFairValue, toVenueQuotes, type FairMethod } from "../fair-value";
 import { buildSwapTransaction, getQuote, USDC_MINT, type JupiterQuote } from "../jupiter";
@@ -189,7 +189,7 @@ export async function quoteBuy(input: BuyInput): Promise<BuyQuoteResult> {
   if (quoted.length === 0) return { ...result, reason: "Jupiter found no route to any Solana token for this asset." };
 
   const cheapest = quoted.reduce((a, b) => (b.ask < a.ask ? b : a));
-  let slippage = guardSlippageBps(cheapest.ask, fair.value, input.maxPremiumBps);
+  let slippage = guardSlippageBps(cheapest.ask, fair.value, input.maxPremiumBps, GUARD_CUSHION_BPS);
   if (slippage == null) {
     return {
       ...result,
@@ -198,7 +198,7 @@ export async function quoteBuy(input: BuyInput): Promise<BuyQuoteResult> {
   }
 
   // Re-quote with the guard slippage so the onchain minimum output enforces the limit.
-  for (let attempt = 0; attempt < 2 && slippage != null; attempt++) {
+  for (let attempt = 0; attempt < 3 && slippage != null; attempt++) {
     const q = await getQuote(USDC_MINT, cheapest.t.mint, usdcRaw, slippage);
     const ask = pricePerShare(input.usd, q.outAmount, cheapest.t.decimals, cheapest.t.divisor);
     const worst = worstPerShare(q, USDC_DECIMALS, cheapest.t.decimals, cheapest.t.divisor);
@@ -218,7 +218,7 @@ export async function quoteBuy(input: BuyInput): Promise<BuyQuoteResult> {
         quoteResponse: q,
       };
     }
-    slippage = guardSlippageBps(ask, fair.value, input.maxPremiumBps);
+    slippage = guardSlippageBps(ask, fair.value, input.maxPremiumBps, GUARD_CUSHION_BPS);
   }
   return { ...result, reason: "The price moved above your limit while quoting. Get a new price or raise the limit." };
 }

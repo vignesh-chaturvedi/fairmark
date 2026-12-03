@@ -8,12 +8,15 @@ export interface ChartSeries {
   label: string;
   sublabel: string;
   points: HistoryPoint[];
+  /** CSS colour; defaults to the series palette by position. */
+  color?: string;
 }
 
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"];
-const HEIGHT = 240;
-const M = { top: 12, bottom: 26, left: 56 };
-const TIP_W = 192;
+const HEIGHT = 260;
+const M = { top: 12, bottom: 40, left: 56 };
+const STRIP = { gap: 8, h: 5 };
+const TIP_W = 196;
 
 const etParts = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York",
@@ -52,8 +55,25 @@ function niceStep(range: number, target = 4): number {
   return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p;
 }
 
-/** Premium vs fair value over time, one 2px line per Solana token; US off-hours shaded. */
-export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[]; bands: Band[]; from: number; to: number }) {
+/**
+ * Premium vs fair value over time, one 2px line per Solana token. Above the fair
+ * line is tinted rich, below it cheap; the strip under the axis marks when the US
+ * market was closed and fair value came from 24/7 perps.
+ */
+export function PremiumChart({
+  series,
+  bands,
+  from,
+  to,
+  legend = true,
+}: {
+  series: ChartSeries[];
+  bands: Band[];
+  from: number;
+  to: number;
+  /** Set false when the page already names each series with its colour (e.g. a summary table). */
+  legend?: boolean;
+}) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   const [hover, setHover] = useState<number | null>(null);
@@ -66,6 +86,7 @@ export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[
     return () => ro.disconnect();
   }, []);
 
+  const colors = useMemo(() => series.map((s, i) => s.color ?? SERIES[i % SERIES.length]), [series]);
   const times = useMemo(() => series[0]?.points.map((p) => p.t) ?? [], [series]);
   const ends = useMemo(() => series.map((s) => [...s.points].reverse().find((p) => p.mid != null) ?? null), [series]);
 
@@ -77,7 +98,8 @@ export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[
     const step = niceStep(hi - lo + 2 * pad);
     const y0 = Math.floor((lo - pad) / step) * step;
     const y1 = Math.ceil((hi + pad) / step) * step;
-    const innerH = HEIGHT - M.top - M.bottom;
+    const plotBottom = HEIGHT - M.bottom;
+    const innerH = plotBottom - M.top;
     const y = (v: number) => M.top + (1 - (v - y0) / (y1 - y0)) * innerH;
     const yTicks: number[] = [];
     for (let v = y0; v <= y1 + 1e-9; v += step) yTicks.push(Math.round(v * 1000) / 1000);
@@ -100,7 +122,7 @@ export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[
       const px = x(t);
       if (etClock(t).hour % every === 0 && px > M.left + 18 && px < M.left + innerW - 18) xTicks.push(t);
     }
-    return { x, y, yTicks, xTicks, innerW, labelEnds, labels };
+    return { x, y, yTicks, xTicks, innerW, plotBottom, labelEnds, labels };
   }, [series, ends, width, from, to]);
 
   const path = (pts: HistoryPoint[]) => {
@@ -139,22 +161,24 @@ export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[
   const hoverT = hover != null ? times[hover] : null;
   const hoverX = hoverT != null ? geo.x(hoverT) : 0;
   const hoverOff = hoverT != null && bands.some((b) => hoverT >= b.start && hoverT <= b.end);
+  const zeroY = geo.y(0);
+  const stripY = geo.plotBottom + STRIP.gap;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-        {series.length > 1
+        {legend && series.length > 1
           ? series.map((s, i) => (
               <span key={s.key} className="flex items-center gap-1.5">
                 <svg width="16" height="8" aria-hidden>
-                  <line x1="0" y1="4" x2="16" y2="4" stroke={SERIES[i % SERIES.length]} strokeWidth="2" strokeLinecap="round" />
+                  <line x1="0" y1="4" x2="16" y2="4" stroke={colors[i]} strokeWidth="2" strokeLinecap="round" />
                 </svg>
                 <span className="text-ink">{s.label}</span> {s.sublabel}
               </span>
             ))
           : null}
         <span className="flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-2.5 w-4 rounded-sm" style={{ background: "var(--band)", outline: "1px solid var(--grid)" }} />
+          <span aria-hidden className="inline-block h-[5px] w-4 rounded-full" style={{ background: "var(--band)" }} />
           US market closed: fair value from 24/7 perps
         </span>
       </div>
@@ -168,46 +192,50 @@ export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[
           tabIndex={0}
           onKeyDown={onKey}
           onBlur={() => setHover(null)}
-          className="block outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="block rounded outline-none focus-visible:ring-2 focus-visible:ring-ink"
         >
-          {bands.map((b) => (
-            <rect
-              key={b.start}
-              x={geo.x(Math.max(b.start, from))}
-              y={M.top}
-              width={Math.max(0, geo.x(Math.min(b.end, to)) - geo.x(Math.max(b.start, from)))}
-              height={HEIGHT - M.top - M.bottom}
-              fill="var(--band)"
-            />
-          ))}
-          {geo.yTicks.map((v) => (
-            <g key={v}>
-              <line
-                x1={M.left}
-                x2={M.left + geo.innerW}
-                y1={geo.y(v)}
-                y2={geo.y(v)}
-                stroke={v === 0 ? "var(--muted)" : "var(--grid)"}
-                strokeWidth="1"
-                opacity={v === 0 ? 0.6 : 1}
-              />
-              <text x={M.left - 8} y={geo.y(v) + 4} textAnchor="end" className="num" fontSize="11" fill="var(--muted)">
-                {v === 0 ? "fair" : `${v > 0 ? "+" : ""}${v}`}
-              </text>
-            </g>
-          ))}
+          <rect x={M.left} y={M.top} width={geo.innerW} height={Math.max(0, zeroY - M.top)} fill="var(--rich-tint)" />
+          <rect x={M.left} y={zeroY} width={geo.innerW} height={Math.max(0, geo.plotBottom - zeroY)} fill="var(--cheap-tint)" />
+          {geo.yTicks.map((v) =>
+            v === 0 ? null : (
+              <g key={v}>
+                <line x1={M.left} x2={M.left + geo.innerW} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--grid)" strokeWidth="1" />
+                <text x={M.left - 8} y={geo.y(v) + 4} textAnchor="end" className="num" fontSize="11" fill="var(--muted)">
+                  {`${v > 0 ? "+" : ""}${v}`}
+                </text>
+              </g>
+            ),
+          )}
+          <line x1={M.left} x2={M.left + geo.innerW} y1={zeroY} y2={zeroY} stroke="var(--text)" strokeWidth="1" strokeDasharray="3 4" />
+          <text x={M.left - 8} y={zeroY + 4} textAnchor="end" fontSize="11" fontWeight="600" fill="var(--text)">
+            fair
+          </text>
+          <text x={M.left + 8} y={M.top + 14} fontSize="11" fill="var(--rich)">
+            rich ↑
+          </text>
+          <text x={M.left + 8} y={geo.plotBottom - 7} fontSize="11" fill="var(--cheap)">
+            cheap ↓
+          </text>
+
+          <rect x={M.left} y={stripY} width={geo.innerW} height={STRIP.h} rx={STRIP.h / 2} fill="var(--grid)" />
+          {bands.map((b) => {
+            const x0 = geo.x(Math.max(b.start, from));
+            const x1 = geo.x(Math.min(b.end, to));
+            return x1 > x0 ? <rect key={b.start} x={x0} y={stripY} width={x1 - x0} height={STRIP.h} rx={STRIP.h / 2} fill="var(--band)" /> : null;
+          })}
           {geo.xTicks.map((t) => (
-            <text key={t} x={geo.x(t)} y={HEIGHT - 8} textAnchor="middle" fontSize="11" fill="var(--muted)">
+            <text key={t} x={geo.x(t)} y={HEIGHT - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">
               {tickLabel(t)}
             </text>
           ))}
+
           {series.map((s, i) => (
-            <path key={s.key} d={path(s.points)} fill="none" stroke={SERIES[i % SERIES.length]} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            <path key={s.key} d={path(s.points)} fill="none" stroke={colors[i]} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
           ))}
           {ends.map((e, i) =>
             e?.mid != null ? (
               <g key={series[i].key}>
-                <circle cx={geo.x(e.t)} cy={geo.y(e.mid)} r="4" fill={SERIES[i % SERIES.length]} stroke="var(--panel)" strokeWidth="2" />
+                <circle cx={geo.x(e.t)} cy={geo.y(e.mid)} r="4" fill={colors[i]} stroke="var(--panel)" strokeWidth="2" />
                 {geo.labelEnds ? (
                   <text x={geo.x(e.t) + 9} y={geo.y(e.mid) + 4} fontSize="11" fill="var(--text)" className="num">
                     {geo.labels[i]}
@@ -218,12 +246,10 @@ export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[
           )}
           {hoverT != null ? (
             <g>
-              <line x1={hoverX} x2={hoverX} y1={M.top} y2={HEIGHT - M.bottom} stroke="var(--muted)" strokeWidth="1" />
+              <line x1={hoverX} x2={hoverX} y1={M.top} y2={geo.plotBottom} stroke="var(--muted)" strokeWidth="1" />
               {series.map((s, i) => {
                 const v = s.points[hover!]?.mid;
-                return v != null ? (
-                  <circle key={s.key} cx={hoverX} cy={geo.y(v)} r="4" fill={SERIES[i % SERIES.length]} stroke="var(--panel)" strokeWidth="2" />
-                ) : null;
+                return v != null ? <circle key={s.key} cx={hoverX} cy={geo.y(v)} r="4" fill={colors[i]} stroke="var(--panel)" strokeWidth="2" /> : null;
               })}
             </g>
           ) : null}
@@ -231,7 +257,7 @@ export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[
             x={M.left}
             y={M.top}
             width={geo.innerW}
-            height={HEIGHT - M.top - M.bottom}
+            height={geo.plotBottom - M.top}
             fill="transparent"
             onPointerMove={onMove}
             onPointerLeave={() => setHover(null)}
@@ -239,7 +265,7 @@ export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[
         </svg>
         {hover != null && hoverT != null ? (
           <div
-            className="pointer-events-none absolute top-2 z-10 rounded-md border border-line bg-panel px-3 py-2 text-xs shadow-lg"
+            className="pointer-events-none absolute top-2 z-10 rounded-lg border border-line bg-panel px-3 py-2 text-xs shadow-lg"
             style={{ width: TIP_W, left: hoverX + 12 + TIP_W > width ? Math.max(0, hoverX - 12 - TIP_W) : hoverX + 12 }}
           >
             <div className="text-muted">{etHover.format(hoverT)} ET</div>
@@ -247,7 +273,7 @@ export function PremiumChart({ series, bands, from, to }: { series: ChartSeries[
             {series.map((s, i) => (
               <div key={s.key} className="flex items-center gap-2">
                 <svg width="12" height="6" aria-hidden>
-                  <line x1="0" y1="3" x2="12" y2="3" stroke={SERIES[i % SERIES.length]} strokeWidth="2" strokeLinecap="round" />
+                  <line x1="0" y1="3" x2="12" y2="3" stroke={colors[i]} strokeWidth="2" strokeLinecap="round" />
                 </svg>
                 <span className="num font-semibold text-ink">{fmt(s.points[hover]?.mid ?? null)}</span>
                 <span className="text-muted">{s.label}</span>

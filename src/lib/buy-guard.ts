@@ -22,16 +22,22 @@ export function limitPerShare(fair: number, maxPremiumBps: number): number {
   return fair * (1 + maxPremiumBps / 10_000);
 }
 
+/** Slippage held back so a tick of price movement between two quotes doesn't fail the limit check. */
+export const GUARD_CUSHION_BPS = 2;
+
 /**
- * Slippage (bps) that makes the worst-case fill equal the limit price.
+ * Slippage (bps) that makes the worst-case fill equal the limit price, less an
+ * optional cushion (at most a quarter of the headroom). The cushion only
+ * tightens the guard: the quote's worst fill is still checked against the limit.
  * Null when the current price is already at or above the limit.
  */
-export function guardSlippageBps(askPerShare: number, fair: number, maxPremiumBps: number): number | null {
+export function guardSlippageBps(askPerShare: number, fair: number, maxPremiumBps: number, cushionBps = 0): number | null {
   const limit = limitPerShare(fair, maxPremiumBps);
   if (!(askPerShare > 0) || !(limit > 0) || askPerShare >= limit) return null;
   const s = Math.floor((1 - askPerShare / limit) * 10_000);
   if (s < 1) return null;
-  return Math.min(s, MAX_GUARD_SLIPPAGE_BPS);
+  const cushion = Math.min(Math.max(0, Math.floor(cushionBps)), Math.floor(s / 4));
+  return Math.min(s - cushion, MAX_GUARD_SLIPPAGE_BPS);
 }
 
 /** Worst price per share a quote can fill at: what you pay ÷ the guaranteed minimum output. */

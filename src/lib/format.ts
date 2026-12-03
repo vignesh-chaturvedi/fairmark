@@ -104,9 +104,12 @@ export function shortAddress(a: string): string {
   return a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a;
 }
 
+/** Premiums within this many bps of fair value read as "Fair". */
+export const FAIR_BAND_BPS = 15;
+
 /** Plain-language read of a premium for a buyer. */
 export function premiumVerdict(midBps: number | null | undefined): { label: string; tone: "fair" | "rich" | "cheap" | "none" } {
   if (!ok(midBps)) return { label: "No quote", tone: "none" };
-  if (Math.abs(midBps) <= 15) return { label: "Fair", tone: "fair" };
+  if (Math.abs(midBps) <= FAIR_BAND_BPS) return { label: "Fair", tone: "fair" };
   return midBps > 0 ? { label: "Rich", tone: "rich" } : { label: "Cheap", tone: "cheap" };
 }
