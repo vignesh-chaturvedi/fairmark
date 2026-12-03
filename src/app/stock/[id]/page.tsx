@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { Attribution } from "@/components/attribution";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { BuyAtFair } from "@/components/buy-at-fair";
 import { PremiumChart } from "@/components/premium-chart";
+import { ChartSkeleton, FairValueSkeleton, StockBodySkeleton, StockSkeleton } from "@/components/skeletons";
 import { TokenGauge } from "@/components/token-gauge";
 import { getPremiumHistory } from "@/lib/server/history";
 import { AssetLogo, Num, Panel, PremiumBadge, SessionPill } from "@/components/ui";
@@ -13,6 +14,10 @@ import { exclusionLabel, methodLabel } from "@/lib/fair-value";
 import { bps, funding, multiplier, pctDelta, price, relativeTime, shortAddress, usdValue } from "@/lib/format";
 import type { AssetSnapshot, TokenSnapshot } from "@/lib/snapshot";
 import { getAssetSnapshot } from "@/lib/server/data";
+import { findAsset, loadUniverse, type UniverseAsset } from "@/lib/universe";
+
+/** One live snapshot per request, shared by the header and the body. */
+const assetSnapshot = cache((id: string) => getAssetSnapshot(id));
 
 export default function StockPage(props: PageProps<"/stock/[id]">) {
   return (
@@ -20,18 +25,37 @@ export default function StockPage(props: PageProps<"/stock/[id]">) {
       <Link href="/" className="-my-2 flex min-h-11 items-center self-start text-sm text-muted hover:text-ink">
         ← Market
       </Link>
-      <Suspense fallback={<p className="text-sm text-muted">Quoting every Solana token for this stock…</p>}>
+      <Suspense fallback={<StockSkeleton />}>
         <StockView params={props.params} />
       </Suspense>
     </div>
   );
 }
 
+/** Who the stock is shows at once (from the universe file); live prices stream in behind skeletons. */
 async function StockView({ params }: { params: PageProps<"/stock/[id]">["params"] }) {
+  const { id } = await params;
+  const u = findAsset(loadUniverse(), id);
+  if (!u) notFound();
+  return (
+    <>
+      <section className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+        <Identity u={u} />
+        <Suspense fallback={<FairValueSkeleton />}>
+          <FairValueBlock id={id} />
+        </Suspense>
+      </section>
+      <Suspense fallback={<StockBodySkeleton asset={u} />}>
+        <StockBody id={id} />
+      </Suspense>
+    </>
+  );
+}
+
+async function StockBody({ id }: { id: string }) {
   // Live data with "updated x ago" times: always render at request time.
   await connection();
-  const { id } = await params;
-  const snap = await getAssetSnapshot(id);
+  const snap = await assetSnapshot(id);
   const a = snap?.assets[0];
   if (!snap || !a) notFound();
 
@@ -43,17 +67,10 @@ async function StockView({ params }: { params: PageProps<"/stock/[id]">["params"
   return (
     <>
       <AutoRefresh seconds={60} />
-      <Header a={a} session={snap.session} sessionLabel={snap.sessionLabel} nextOpen={snap.nextRegularOpen} t={snap.t} />
       <TokenGauge tokens={a.tokens} colorOf={colorOf} quoteSizeUsd={snap.quoteSizeUsd} />
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col">
-          <Suspense
-            fallback={
-              <Panel title="Premium vs fair value">
-                <p className="px-4 py-3 text-sm text-muted">Loading premium history…</p>
-              </Panel>
-            }
-          >
+          <Suspense fallback={<ChartSkeleton />}>
             <HistoryPanel rwaId={a.rwaId} colorOf={colorOf} />
           </Suspense>
         </div>
@@ -148,60 +165,57 @@ async function HistoryPanel({ rwaId, colorOf }: { rwaId: string; colorOf: Record
   );
 }
 
-function Header({
-  a,
-  session,
-  sessionLabel,
-  nextOpen,
-  t,
-}: {
-  a: AssetSnapshot;
-  session: Parameters<typeof SessionPill>[0]["session"];
-  sessionLabel: string;
-  nextOpen: string;
-  t: string;
-}) {
-  const f = a.fair;
-  const n = a.tokens.length;
+function Identity({ u }: { u: UniverseAsset }) {
+  const n = u.tokens.length;
   return (
-    <section className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
-      <div className="flex items-center gap-4">
-        <AssetLogo src={a.image} alt="" size={52} />
-        <div className="flex flex-col gap-1">
-          <h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl">{a.symbol}</h1>
-          <p className="text-muted">
-            {a.name} · {n} {n === 1 ? "token" : "tokens"} on Solana
-          </p>
-        </div>
+    <div className="flex items-center gap-4">
+      <AssetLogo src={u.image} alt="" size={52} />
+      <div className="flex flex-col gap-1">
+        <h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl">{u.symbol}</h1>
+        <p className="text-muted">
+          {u.name} · {n} {n === 1 ? "token" : "tokens"} on Solana
+        </p>
       </div>
-      <div className="flex flex-col gap-1.5 sm:items-end sm:text-right">
-        <span className="text-sm text-muted">Fair value per share</span>
-        <Num className="text-5xl leading-none font-semibold tracking-tight">{price(f.value)}</Num>
-        {f.value != null ? (
-          <span className="text-sm text-muted">
-            {f.venuesUsed} venues · middle half{" "}
-            <Num>
-              {price(f.low)}–{price(f.high)}
-            </Num>{" "}
-            (<Num>{f.bandBps != null ? bps(f.bandBps).replace("+", "") : "--"}</Num> wide)
-          </span>
-        ) : (
-          <span className="text-sm text-muted">No perpetual futures trade on this asset yet.</span>
-        )}
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted sm:justify-end">
-          <SessionPill session={session} label={sessionLabel} />
-          <span>
-            {methodLabel[f.method]} · updated <Num>{relativeTime(t)}</Num>
-            {session !== "regular" ? (
-              <>
-                {" "}
-                · regular session <Num>{relativeTime(nextOpen)}</Num>
-              </>
-            ) : null}
-          </span>
+    </div>
+  );
+}
+
+/** Fair value per share and how it was derived, live. */
+async function FairValueBlock({ id }: { id: string }) {
+  await connection();
+  const snap = await assetSnapshot(id);
+  const a = snap?.assets[0];
+  if (!snap || !a) return null;
+  const f = a.fair;
+  const { session, sessionLabel, nextRegularOpen: nextOpen, t } = snap;
+  return (
+    <div className="flex flex-col gap-1.5 sm:items-end sm:text-right">
+      <span className="text-sm text-muted">Fair value per share</span>
+      <Num className="text-5xl leading-none font-semibold tracking-tight">{price(f.value)}</Num>
+      {f.value != null ? (
+        <span className="text-sm text-muted">
+          {f.venuesUsed} venues · middle half{" "}
+          <Num>
+            {price(f.low)}–{price(f.high)}
+          </Num>{" "}
+          (<Num>{f.bandBps != null ? bps(f.bandBps).replace("+", "") : "--"}</Num> wide)
         </span>
-      </div>
-    </section>
+      ) : (
+        <span className="text-sm text-muted">No perpetual futures trade on this asset yet.</span>
+      )}
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted sm:justify-end">
+        <SessionPill session={session} label={sessionLabel} />
+        <span>
+          {methodLabel[f.method]} · updated <Num>{relativeTime(t)}</Num>
+          {session !== "regular" ? (
+            <>
+              {" "}
+              · regular session <Num>{relativeTime(nextOpen)}</Num>
+            </>
+          ) : null}
+        </span>
+      </span>
+    </div>
   );
 }
 

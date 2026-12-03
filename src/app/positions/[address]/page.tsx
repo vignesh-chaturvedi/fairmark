@@ -6,6 +6,7 @@ import { Attribution } from "@/components/attribution";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LoansSection } from "@/components/loans-section";
 import { PositionsLookup } from "@/components/positions-lookup";
+import { HoldingsSkeleton, LoansSkeleton } from "@/components/skeletons";
 import { AssetLogo, Num, Panel, SessionPill } from "@/components/ui";
 import { bps, multiplier, pctDelta, price, relativeTime, shortAddress, tokenAmount, usdValue } from "@/lib/format";
 import type { PositionRow, PositionsResult } from "@/lib/server/positions";
@@ -15,13 +16,13 @@ import { isAddress } from "@/lib/solana/rpc";
 export default function PositionsPage(props: PageProps<"/positions/[address]">) {
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/positions" className="text-sm text-muted hover:text-ink">
+      <Link href="/positions" className="-my-2 flex min-h-11 items-center self-start text-sm text-muted hover:text-ink">
         ← Positions
       </Link>
-      <Suspense fallback={<p className="text-sm text-muted">Loading holdings and quoting a full exit for each position…</p>}>
+      <Suspense fallback={<HoldingsSkeleton />}>
         <PositionsView params={props.params} />
       </Suspense>
-      <Suspense fallback={<p className="text-sm text-muted">Checking Kamino loans backed by stocks…</p>}>
+      <Suspense fallback={<LoansSkeleton />}>
         <Loans params={props.params} />
       </Suspense>
     </div>

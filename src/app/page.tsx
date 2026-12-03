@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Attribution } from "@/components/attribution";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { HeatLegend, MarketMap } from "@/components/market-map";
+import { BoardSkeleton } from "@/components/skeletons";
 import { AssetLogo, Num, Panel, PremiumBadge, SessionPill } from "@/components/ui";
 import { boardQuote } from "@/lib/board";
 import { bps, price, relativeTime, usdValue } from "@/lib/format";
@@ -151,14 +152,6 @@ function BoardRow({ a }: { a: AssetSnapshot }) {
         <Num>{usdValue(a.liquidityUsd)}</Num>
       </td>
     </tr>
-  );
-}
-
-function BoardSkeleton() {
-  return (
-    <div className="flex min-h-96 items-center justify-center rounded-xl border border-line bg-panel p-6 text-sm text-muted">
-      Pricing every stock token on Solana… (the first load can take a few seconds)
-    </div>
   );
 }
 
