@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downsample, historyRow, offHoursBands, parseHistory, seriesFor, seriesStats, type HistoryRow } from "../src/lib/history";
+import { alignToFair, downsample, historyRow, offHoursBands, parseHistory, seriesFor, seriesStats, type HistoryRow } from "../src/lib/history";
 
 const row = (t: string, s: HistoryRow["s"], ask: number | null, bid: number | null): HistoryRow => ({
   t,
@@ -60,5 +60,35 @@ describe("history series", () => {
     const d = downsample(pts, 5);
     expect(d).toHaveLength(5);
     expect(d[0].mid).toBe(0.5);
+  });
+});
+
+describe("alignToFair", () => {
+  // Tokens reprice at 10:00; the fair value reporting that move only arrives at 10:12.
+  const at = (t: string, f: number, tokenPrice: number): HistoryRow => {
+    const p = Math.round((tokenPrice / f - 1) * 1e5) / 10;
+    return { t, s: "pre", f, tk: { M: [p, p] } };
+  };
+  const rows = [
+    at("2026-12-07T09:52:00Z", 100, 100),
+    at("2026-12-07T09:56:00Z", 100, 100),
+    at("2026-12-07T10:00:00Z", 100, 90),
+    at("2026-12-07T10:04:00Z", 100, 90), // raw premium -1000 bps: fair value hasn't moved yet
+    at("2026-12-07T10:08:00Z", 100, 90),
+    at("2026-12-07T10:12:00Z", 90, 90),
+    at("2026-12-07T10:16:00Z", 90, 90),
+    at("2026-12-07T10:20:00Z", 90, 90),
+  ];
+
+  it("compares each quote with the fair value read 12 minutes later", () => {
+    expect(seriesFor(rows, "M")[3].mid).toBe(-1000);
+    const mids = seriesFor(alignToFair(rows), "M").map((p) => p.mid);
+    // 10:00 is matched right where fair value jumped 10%, so it's left out as ambiguous.
+    expect(mids).toEqual([0, 0, null, 0, 0, null, null, null]);
+  });
+
+  it("skips quotes whose later reading is missing (recorder outage)", () => {
+    const gap = [rows[0], at("2026-12-07T10:30:00Z", 90, 90)];
+    expect(seriesFor(alignToFair(gap), "M").map((p) => p.mid)).toEqual([null, null]);
   });
 });

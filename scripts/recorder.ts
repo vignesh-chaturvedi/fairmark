@@ -84,7 +84,7 @@ async function cycle(n: number) {
   await mkdir(HISTORY_DIR, { recursive: true });
   await writeAtomic(path.join(DIR, "latest.json"), JSON.stringify(snap));
   await appendFile(path.join(DIR, `${snap.t.slice(0, 10)}.jsonl`), JSON.stringify(compact(snap)) + "\n");
-  // Small per-asset premium history for the charts.
+  // Small per-asset history for the charts: premiums, and fair value even when no token got a quote.
   for (const a of snap.assets) {
     const row = historyRow(
       snap.t,
@@ -92,7 +92,7 @@ async function cycle(n: number) {
       a.fair.value,
       a.tokens.filter((t) => t.premiumBps && !t.suspect).map((t) => ({ mint: t.mint, ask: t.premiumBps!.ask, bid: t.premiumBps!.bid })),
     );
-    if (Object.keys(row.tk).length) await appendFile(path.join(HISTORY_DIR, `${a.rwaId}.jsonl`), JSON.stringify(row) + "\n");
+    if (row.f != null || Object.keys(row.tk).length) await appendFile(path.join(HISTORY_DIR, `${a.rwaId}.jsonl`), JSON.stringify(row) + "\n");
   }
 
   const withFair = snap.assets.filter((a) => a.fair.value != null).length;

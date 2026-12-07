@@ -106,6 +106,44 @@ export function seriesStats(rows: readonly HistoryRow[], points: readonly Histor
   return { current: last?.mid ?? null, regularAvg: avg(reg), offHoursAvg: avg(off), widest, points: reg.length + off.length };
 }
 
+/**
+ * How much later fair value for the same moment arrives. CoinGecko's perp tickers are
+ * about 11 minutes old when served (every ticker's last trade is 10+ minutes back),
+ * and a cycle's Jupiter quotes are taken up to ~3 minutes after its fair value.
+ * Measured on the recordings: quotes sit closest to fair value read 8-12 minutes
+ * later (median |premium| across stocks 23 bps unaligned, 15 bps aligned).
+ */
+export const FAIR_LAG_MS = 12 * 60_000;
+const ALIGN_SLACK_MS = 3 * 60_000;
+/** A fair-value jump this big right at the matching moment makes the match ambiguous. */
+const AMBIGUOUS_JUMP = 0.01;
+
+/**
+ * Re-price every token quote against fair value for the same moment: the reading
+ * nearest to FAIR_LAG_MS later. Quotes are left out when there is no such reading
+ * yet (the last few minutes) or near a recorder outage, and when fair value jumped
+ * more than 1% between that reading and its neighbour across the matching moment,
+ * since the lag isn't exact to the minute and the quote could belong either side.
+ */
+export function alignToFair(rows: readonly HistoryRow[], lagMs = FAIR_LAG_MS): HistoryRow[] {
+  const ts = rows.map((r) => Date.parse(r.t));
+  let j = 0;
+  return rows.map((r, i) => {
+    const target = ts[i] + lagMs;
+    while (j < rows.length - 1 && Math.abs(ts[j + 1] - target) <= Math.abs(ts[j] - target)) j++;
+    const later = rows[j];
+    const f0 = r.f;
+    if (f0 == null || later.f == null || Math.abs(ts[j] - target) > ALIGN_SLACK_MS) return { ...r, tk: {} };
+    const f1 = later.f;
+    const across = rows[ts[j] >= target ? j - 1 : j + 1]?.f;
+    if (across != null && Math.abs(across / f1 - 1) > AMBIGUOUS_JUMP) return { ...r, tk: {} };
+    const reprice = (x: number | null) => (x == null ? null : round1(((f0 * (1 + x / 1e4)) / f1 - 1) * 1e4));
+    const tk: HistoryRow["tk"] = {};
+    for (const [mint, [ask, bid]] of Object.entries(r.tk)) tk[mint] = [reprice(ask), reprice(bid)];
+    return { ...r, tk };
+  });
+}
+
 /** Average points into at most `max` time buckets so long ranges stay light. */
 export function downsample(points: readonly HistoryPoint[], max: number): HistoryPoint[] {
   if (points.length <= max) return [...points];

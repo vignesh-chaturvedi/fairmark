@@ -87,6 +87,20 @@ function PanelBody({ children }: { children: ReactNode }) {
 }
 
 /** Premium history panel while the recorder history loads. */
+/** The fair value vs last close chart and its open scorecard. */
+export function FairChartSkeleton() {
+  return (
+    <Panel title="Fair value around the clock">
+      <PanelBody>
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="mt-2 h-64 w-full" delay={120} />
+        <Skeleton className="mt-2 h-4 w-1/2" delay={240} />
+        <Skeleton className="h-16 w-full" delay={360} />
+      </PanelBody>
+    </Panel>
+  );
+}
+
 export function ChartSkeleton() {
   return (
     <Panel title="Premium vs fair value">
@@ -125,6 +139,7 @@ export function StockBodySkeleton({ asset }: { asset: UniverseAsset }) {
           ))}
         </div>
       </Panel>
+      <FairChartSkeleton />
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col">
           <ChartSkeleton />

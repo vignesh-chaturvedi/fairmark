@@ -5,19 +5,34 @@ import { cache, Suspense } from "react";
 import { Attribution } from "@/components/attribution";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { BuyAtFair } from "@/components/buy-at-fair";
+import { FairValueChart } from "@/components/fair-value-chart";
 import { PremiumChart } from "@/components/premium-chart";
-import { ChartSkeleton, FairValueSkeleton, StockBodySkeleton, StockSkeleton } from "@/components/skeletons";
+import { ChartSkeleton, FairChartSkeleton, FairValueSkeleton, StockBodySkeleton, StockSkeleton } from "@/components/skeletons";
 import { TokenGauge } from "@/components/token-gauge";
-import { getPremiumHistory } from "@/lib/server/history";
+import { LEAD_MIN_GAP_BPS, type OpenSummary, type UsOpen } from "@/lib/fair-history";
+import { getFairHistory, getPremiumHistory } from "@/lib/server/history";
 import { AssetLogo, Num, Panel, PremiumBadge, SessionPill } from "@/components/ui";
 import { exclusionLabel, methodLabel } from "@/lib/fair-value";
-import { bps, funding, multiplier, pctDelta, price, relativeTime, shortAddress, usdValue } from "@/lib/format";
+import { bps, duration, funding, multiplier, pctDelta, price, relativeTime, shortAddress, usdValue } from "@/lib/format";
 import type { AssetSnapshot, TokenSnapshot } from "@/lib/snapshot";
 import { getAssetSnapshot } from "@/lib/server/data";
 import { findAsset, loadUniverse, type UniverseAsset } from "@/lib/universe";
 
 /** One live snapshot per request, shared by the header and the body. */
 const assetSnapshot = cache((id: string) => getAssetSnapshot(id));
+
+type SearchParams = PageProps<"/stock/[id]">["searchParams"];
+
+/** How far back the history charts go: `?range=3d` or the default week. */
+type Range = "3d" | "7d";
+const RANGE_HOURS: Record<Range, number> = { "3d": 72, "7d": 168 };
+const parseRange = (v: string | string[] | undefined): Range => (v === "3d" ? "3d" : "7d");
+
+/** "6 days", "40 hours": how much history a chart actually covers. */
+const span = (from: number, to: number) => {
+  const hours = Math.round((to - from) / 3600_000);
+  return hours >= 48 ? `${Math.round(hours / 24)} days` : `${hours} hours`;
+};
 
 export default function StockPage(props: PageProps<"/stock/[id]">) {
   return (
@@ -26,14 +41,14 @@ export default function StockPage(props: PageProps<"/stock/[id]">) {
         ← Market
       </Link>
       <Suspense fallback={<StockSkeleton />}>
-        <StockView params={props.params} />
+        <StockView params={props.params} searchParams={props.searchParams} />
       </Suspense>
     </div>
   );
 }
 
 /** Who the stock is shows at once (from the universe file); live prices stream in behind skeletons. */
-async function StockView({ params }: { params: PageProps<"/stock/[id]">["params"] }) {
+async function StockView({ params, searchParams }: { params: PageProps<"/stock/[id]">["params"]; searchParams: SearchParams }) {
   const { id } = await params;
   const u = findAsset(loadUniverse(), id);
   if (!u) notFound();
@@ -46,15 +61,16 @@ async function StockView({ params }: { params: PageProps<"/stock/[id]">["params"
         </Suspense>
       </section>
       <Suspense fallback={<StockBodySkeleton asset={u} />}>
-        <StockBody id={id} />
+        <StockBody id={id} searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function StockBody({ id }: { id: string }) {
+async function StockBody({ id, searchParams }: { id: string; searchParams: SearchParams }) {
   // Live data with "updated x ago" times: always render at request time.
   await connection();
+  const range = parseRange((await searchParams).range);
   const snap = await assetSnapshot(id);
   const a = snap?.assets[0];
   if (!snap || !a) notFound();
@@ -68,10 +84,13 @@ async function StockBody({ id }: { id: string }) {
     <>
       <AutoRefresh seconds={60} />
       <TokenGauge tokens={a.tokens} colorOf={colorOf} quoteSizeUsd={snap.quoteSizeUsd} />
+      <Suspense fallback={<FairChartSkeleton />}>
+        <FairHistoryPanel rwaId={a.rwaId} range={range} />
+      </Suspense>
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col">
           <Suspense fallback={<ChartSkeleton />}>
-            <HistoryPanel rwaId={a.rwaId} colorOf={colorOf} />
+            <HistoryPanel rwaId={a.rwaId} colorOf={colorOf} range={range} />
           </Suspense>
         </div>
         <div className="min-w-0 flex-[1_1_340px]">
@@ -98,21 +117,161 @@ async function StockBody({ id }: { id: string }) {
 }
 
 const etWhen = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
+const etDay = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
+
+/** 3D / 7D switch for the history charts; both charts follow the same `range`. */
+function RangeToggle({ rwaId, range }: { rwaId: string; range: Range }) {
+  return (
+    <span role="group" aria-label="History range" className="inline-flex rounded-md border border-line p-0.5">
+      {(["3d", "7d"] as const).map((r) => (
+        <Link
+          key={r}
+          href={`/stock/${rwaId}?range=${r}`}
+          scroll={false}
+          replace
+          aria-current={r === range ? "true" : undefined}
+          className={`num rounded px-2.5 py-1 font-medium ${r === range ? "bg-ink text-panel" : "text-muted hover:text-ink"}`}
+        >
+          {r.toUpperCase()}
+        </Link>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Fair value around the clock against the last US close, and how close fair value
+ * just before each opening bell came to the price the stock opened at.
+ */
+async function FairHistoryPanel({ rwaId, range }: { rwaId: string; range: Range }) {
+  const h = await getFairHistory(rwaId, RANGE_HOURS[range]);
+  const toggle = <RangeToggle rwaId={rwaId} range={range} />;
+  if (!h) {
+    return (
+      <Panel title="Fair value around the clock" aside={toggle}>
+        <p className="px-4 py-3 text-sm text-muted">The chart appears once the recorder has a few hours of fair value for this stock.</p>
+      </Panel>
+    );
+  }
+  const last = h.points[h.points.length - 1];
+  return (
+    <Panel title={`Fair value around the clock, last ${span(h.from, h.to)}`} aside={toggle}>
+      <div className="flex flex-col gap-4 p-4">
+        <p className="max-w-[78ch] text-sm text-muted">
+          Prices that only update in US hours sit on the last close while the market is shut. Fair value keeps moving with 24/7 perpetual futures,
+          so the shaded gap is the move the next open has to catch up.
+          {last.close != null ? (
+            <>
+              {" "}
+              Latest reading: <Num className="font-semibold text-ink">{pctDelta(last.fair / last.close - 1)}</Num> vs the last close of{" "}
+              <Num className="text-ink">{price(last.close)}</Num>.
+            </>
+          ) : null}
+        </p>
+        <FairValueChart points={h.points} bands={h.bands} from={h.from} to={h.to} opens={h.opens} />
+        <OpenScorecard opens={h.opens} summary={h.summary} />
+      </div>
+      <Attribution also="Fairmark readings every 4 minutes" />
+    </Panel>
+  );
+}
+
+const pctAbs = (bpsValue: number | null) => (bpsValue == null ? "--" : `${(bpsValue / 100).toFixed(2)}%`);
+
+function OpenScorecard({ opens, summary }: { opens: UsOpen[]; summary: OpenSummary }) {
+  if (!opens.length) {
+    return (
+      <p className="border-t border-line pt-4 text-xs text-muted">
+        No US open in this window had its close, its open and the minutes before the bell all recorded, so there is nothing to score yet.
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-4">
+      <h3 className="text-sm font-semibold">How fair value did at each US open</h3>
+      <p className="text-sm text-muted">
+        The stock opened a median <Num className="font-semibold text-ink">{pctAbs(summary.gapBps)}</Num> away from its previous close. Fair value
+        just before the bell was a median <Num className="font-semibold text-ink">{pctAbs(summary.fairMissBps)}</Num> from the opening price, and
+        nearer to it than the close at {summary.fairNearer} of {summary.count} {summary.count === 1 ? "open" : "opens"}.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[680px] text-sm" aria-label="Each US open: last close, fair value before the bell and the opening price">
+          <thead className="text-left text-xs text-muted">
+            <tr>
+              <th className="pb-1.5 font-medium">US open</th>
+              <th className="pb-1.5 text-right font-medium">Last close</th>
+              <th className="pb-1.5 text-right font-medium">Fair value before the bell</th>
+              <th className="pb-1.5 text-right font-medium">Opened at</th>
+              <th className="pb-1.5 text-right font-medium">Gap</th>
+              <th className="pb-1.5 text-right font-medium">Fair value off by</th>
+              <th className="pb-1.5 text-right font-medium">Fair value moved</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...opens].reverse().map((o) => (
+              <tr key={o.openT} className="border-t border-line">
+                <td className="py-1.5">{etDay.format(o.openT)}</td>
+                <td className="py-1.5 text-right" title={`${etWhen.format(o.closeT)} ET`}>
+                  <Num>{price(o.close)}</Num>
+                </td>
+                <td className="py-1.5 text-right" title={`${etWhen.format(o.beforeT)} ET`}>
+                  <Num>{price(o.before)}</Num>
+                </td>
+                <td className="py-1.5 text-right" title={`${etWhen.format(o.openT)} ET`}>
+                  <Num>{price(o.open)}</Num>
+                </td>
+                <td className="py-1.5 text-right">
+                  <Num className="font-semibold">{pctDelta(o.gapBps / 1e4)}</Num>
+                </td>
+                <td className="py-1.5 text-right">
+                  <Num>{pctDelta(o.fairMissBps / 1e4)}</Num>
+                </td>
+                <td className="py-1.5 text-right text-muted">
+                  {Math.abs(o.gapBps) < LEAD_MIN_GAP_BPS ? (
+                    <span title="Gap under 0.5%">--</span>
+                  ) : o.leadT != null ? (
+                    <span title={`From ${etWhen.format(o.leadT)} ET`}>
+                      <Num>{duration(o.bellT - o.leadT)}</Num> before
+                    </span>
+                  ) : (
+                    "not before the bell"
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted">
+        All Fairmark readings, every 4 minutes. CoinGecko&apos;s perp data is about 11 minutes old when served, so each reading trails the market by
+        that much. Last close: the final reading before the closing bell. Opened at: the first reading from 9:42 ET, the first to reflect the opening
+        trades. Both are the venues&apos; index prices, which track the stock in US hours. Before the bell: the last 24/7 fair value recorded before
+        9:30. Moved: since when fair value had been more than halfway from the close to the opening price.
+      </p>
+    </div>
+  );
+}
 
 /** Premium vs fair value over the recorder's history, per Solana token. */
-async function HistoryPanel({ rwaId, colorOf }: { rwaId: string; colorOf: Record<string, string> }) {
-  const h = await getPremiumHistory(rwaId, 72);
+async function HistoryPanel({ rwaId, colorOf, range }: { rwaId: string; colorOf: Record<string, string>; range: Range }) {
+  const h = await getPremiumHistory(rwaId, RANGE_HOURS[range]);
   if (!h) {
     // This machine has no recorder history for the asset yet.
     return (
-      <Panel title="Premium vs fair value">
+      <Panel title="Premium vs fair value" aside={<RangeToggle rwaId={rwaId} range={range} />}>
         <p className="px-4 py-3 text-sm text-muted">History appears once the recorder has a few hours of data for this stock.</p>
       </Panel>
     );
   }
-  const hours = Math.round((h.to - h.from) / 3600_000);
   return (
-    <Panel title={`Premium vs fair value, last ${hours >= 48 ? `${Math.round(hours / 24)} days` : `${hours} hours`}`} aside={<>Mid of a $1,000 round trip, per share</>}>
+    <Panel
+      title={`Premium vs fair value, last ${span(h.from, h.to)}`}
+      aside={
+        <span className="flex items-center gap-3">
+          Mid of a $1,000 round trip, per share <RangeToggle rwaId={rwaId} range={range} />
+        </span>
+      }
+    >
       <div className="flex flex-col gap-3 p-4">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[480px] text-sm" aria-label="Premium summary per token, bps vs fair value">
@@ -159,6 +318,11 @@ async function HistoryPanel({ rwaId, colorOf }: { rwaId: string; colorOf: Record
           to={h.to}
           legend={false}
         />
+        <p className="text-xs text-muted">
+          Each quote is compared with fair value for the same moment. CoinGecko&apos;s perp data is about 11 minutes old when served, so a quote is
+          matched with the fair value read 12 minutes later (the newest minutes fill in as that arrives). Quotes taken just as fair value jumped more
+          than 1% are left out, since they could belong to either side of the jump.
+        </p>
       </div>
       <Attribution also="executable quotes by Jupiter" />
     </Panel>

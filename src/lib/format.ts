@@ -89,15 +89,17 @@ export function funding(x: number | null | undefined): string {
   return `${x < 0 ? "-" : "+"}${Math.abs(x).toFixed(4)}%`;
 }
 
+/** A length of time: "<1m", "35m", "2h 31m", "1d 4h". */
+export function duration(ms: number): string {
+  const m = Math.round(Math.abs(ms) / 60_000);
+  return m < 1 ? "<1m" : m < 60 ? `${m}m` : m < 60 * 24 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
+}
+
 /** "in 2d 4h", "in 35m", "3m ago". */
 export function relativeTime(target: Date | string, now: Date = new Date()): string {
   const t = typeof target === "string" ? new Date(target) : target;
   const diff = t.getTime() - now.getTime();
-  const a = Math.abs(diff);
-  const m = Math.round(a / 60_000);
-  const parts =
-    m < 1 ? "<1m" : m < 60 ? `${m}m` : m < 60 * 24 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
-  return diff >= 0 ? `in ${parts}` : `${parts} ago`;
+  return diff >= 0 ? `in ${duration(diff)}` : `${duration(diff)} ago`;
 }
 
 export function shortAddress(a: string): string {

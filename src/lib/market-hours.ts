@@ -111,6 +111,18 @@ export function nyWallTimeToUtc(date: string, minutes: number): Date {
   return new Date(t);
 }
 
+/** The opening and closing bells of a trading day's regular session. */
+export function regularSession(date: string): { open: Date; close: Date } {
+  return { open: nyWallTimeToUtc(date, OPEN), close: nyWallTimeToUtc(date, closeMinutes(date)) };
+}
+
+/** The trading day before `date` (skips weekends and holidays). */
+export function previousTradingDay(date: string): string {
+  let d = addDays(date, -1);
+  for (let i = 0; i < 14 && !isTradingDay(d); i++) d = addDays(d, -1);
+  return d;
+}
+
 /** Next regular-session open strictly after `now`. */
 export function nextRegularOpen(now: Date): Date {
   const { date, minutes } = etParts(now);
