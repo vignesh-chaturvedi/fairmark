@@ -20,7 +20,7 @@ A naive "premium tracker" compares a DEX price with the stock price. On 1 Dec 20
 
 Fairmark handles all three.
 
-One more trap showed up in the recordings: **fair value arrives late.** CoinGecko's perp prices are about 11 minutes old when served (every ticker's last trade is 10+ minutes back), while Jupiter quotes are live. When Tesla fell before the open on 7 Dec 2026, its Solana tokens had repriced by Fairmark's 6:47 am (New York) reading and fair value only followed at 6:59, so for those 12 minutes a naive premium showed a 9.5% discount that wasn't there. Fairmark's history compares each quote with the fair value for the same moment (the reading 12 minutes later), which cuts the typical stock's average recorded premium from 23 to 15 bps (median of 38 stocks). Live premiums still use the latest fair value, so for a few minutes after a sharp move they can be off by that move.
+One more trap showed up in the recordings: **fair value arrives late.** CoinGecko's perp prices are about 11 minutes old when served (every ticker's last trade is 10+ minutes back), while Jupiter quotes are live. When Tesla fell before the open on 7 Dec 2026, its Solana tokens had repriced by Fairmark's 6:47 am (New York) reading and fair value only followed at 6:59, so for those 12 minutes a naive premium showed a 9.5% discount that wasn't there. Fairmark's history compares each quote with the fair value for the same moment (the reading 12 minutes later), which cuts the typical stock's average recorded premium from 23 to 15 bps (median of 38 stocks). Live, Fairmark brings the consensus up to date instead: it moves CoinGecko's number by how far four of the venues in it (OKX, Gate, Bitget and MEXC, through their public APIs) have moved since their CoinGecko tickers, and shows how old CoinGecko's data was and how much that changed it.
 
 ![SPYx (xStocks) and SPY (Backpack Securities) side by side: per-share buy and sell prices from Jupiter quotes, and each mint's dividend multiplier and issuer controls read from Solana](docs/screenshots/tokens.png)
 
@@ -29,7 +29,7 @@ One more trap showed up in the recordings: **fair value arrives late.** CoinGeck
 | Step | What we do |
 |---|---|
 | Universe | Every RWA issuer's tokens from CoinGecko (`/rwas/issuers/{id}`), filtered to Solana mints with real DEX liquidity (`/onchain/.../tokens/multi`), each mapped to the stock it tracks (`/rwas/{id}`). |
-| Fair value | Every perpetual future on the stock across venues (`/derivatives?rwa_ids=`). Regular US session: median of the venues' index prices. Any other time: open-interest-weighted median of perp prices. Perps on a *token* (CoinGecko tags them with a `coin_id`, e.g. XAUT or TSLAx perps) are left out so fair value isn't circular. The 25th–75th percentile band shows how much venues agree. |
+| Fair value | Every perpetual future on the stock across venues (`/derivatives?rwa_ids=`). Regular US session: median of the venues' index prices. Any other time: open-interest-weighted median of perp prices. Perps on a *token* (CoinGecko tags them with a `coin_id`, e.g. XAUT or TSLAx perps) are left out so fair value isn't circular. The 25th–75th percentile band shows how much venues agree. CoinGecko's tickers are about 11 minutes old, so the session rule is the one in force when they were taken (right after the bell they still show the pre-market), and the result is brought up to date by the median move since then of the same venues' own contracts on OKX, Gate, Bitget and MEXC (Binance and Bybit block US servers). Venues whose ticker is from another moment, or whose move disagrees with the others, are left out. |
 | Per share | Token-2022 mint read from Solana: the multiplier in force (and any scheduled change), pause state, permanent delegate. Per-share price = raw-token price ÷ multiplier. |
 | Units | xStocks, Backpack and Ondo tokens are one share each; gold tokens are one troy ounce, except gram tokens (VNXAU), which are converted. Pre-IPO tokens (PreStocks, Tessera) use issuer-specific share ratios, so they are shown without a premium. Anything more than 10% from fair value is flagged as a probable unit mismatch and kept out of rankings. Pools with no trades in 24h are marked stale. |
 | Executable premium | Jupiter quote for a $1,000 buy and the matching sell: ask, bid and mid per share vs fair value, in basis points. |
@@ -42,7 +42,7 @@ One more trap showed up in the recordings: **fair value arrives late.** CoinGeck
 
 ![Tesla, 2 to 7 Dec 2026: fair value around the clock against the last US close. On Monday 7 Dec fair value fell 9.8% at 6:59 am New York time, two and a half hours before the bell, and Tesla opened 11.4% below Friday's close. Below the chart, the scorecard for each US open](docs/screenshots/fair-value.png)
 
-Across the 114 US opens recorded on 3, 4 and 7 Dec 2026 (38 stocks), the stocks opened a median 1.70% away from their previous close. Fairmark's fair value just before the bell was a median 0.89% from the opening price, and nearer to it than the close at 86 of the 114. The opening price here is Fairmark's first reading at least 12 minutes after 9:30, the first that reflects the opening trades given the 11-minute data delay.
+Across the 114 US opens recorded on 3, 4 and 7 Dec 2026 (38 stocks), the stocks opened a median 1.70% away from their previous close. Fairmark's fair value just before the bell was a median 0.89% from the opening price, and nearer to it than the close at 86 of the 114. For those days the opening price is Fairmark's first reading at least 12 minutes after 9:30, the first that reflected the opening trades given the 11-minute data delay; with fair value now brought up to date live, it is the first reading after 9:30.
 
 ## How the CoinGecko API is used
 
@@ -105,7 +105,8 @@ GCP_PROJECT=<project-id> deploy/deploy.sh
 
 ```
 src/lib/coingecko.ts      CoinGecko + onchain client
-src/lib/fair-value.ts     fair value from perps
+src/lib/fair-value.ts     fair value from perps, brought up to date live
+src/lib/live-perps.ts     live venue prices (OKX, Gate, Bitget, MEXC)
 src/lib/solana/mint.ts    Token-2022 mint facts
 src/lib/jupiter.ts        executable two-sided quotes
 src/lib/market-hours.ts   NYSE session clock

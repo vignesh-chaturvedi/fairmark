@@ -5,13 +5,14 @@
  *   close   the last fair value recorded in a regular session, within 15 minutes of
  *           the closing bell. In US hours fair value is the median of the venues'
  *           index prices, which track the stock itself.
- *   open    the first regular-session reading at least 12 minutes after 9:30 ET.
- *           CoinGecko's perp data is about 11 minutes old when served (every ticker's
- *           last trade is 10+ minutes back), so earlier readings still show the
- *           pre-market price; this is the first one that reflects the opening trades.
+ *   open    the first regular-session reading whose fair value reflects at least a
+ *           minute of trading. Fair value is now rolled forward to its reading's
+ *           moment, so that is the first reading after 9:30. Before that, fair value
+ *           was CoinGecko's consensus from ~11 minutes earlier (every ticker's last
+ *           trade 10+ minutes back), so for those days it is the reading ~12 minutes in.
  *   before  the last 24/7 fair value (perps) recorded in the 15 minutes before the bell.
  */
-import type { HistoryRow } from "./history";
+import { fairAsOfMs, type HistoryRow } from "./history";
 import { etParts, nextRegularOpen, previousTradingDay, regularSession, type Session } from "./market-hours";
 import { median } from "./stats";
 
@@ -29,7 +30,7 @@ export interface UsOpen {
   date: string;
   /** The opening bell. */
   bellT: number;
-  /** The reading used as the opening price (see DATA_LAG_MS). */
+  /** The reading used as the opening price (see OPEN_SETTLE_MS). */
   openT: number;
   open: number;
   closeT: number;
@@ -62,8 +63,11 @@ export interface OpenSummary {
 
 /** Readings this close to a bell count as the close or "just before the bell". */
 export const NEAR_BELL_MS = 15 * 60_000;
-/** How long after the bell a reading reflects the open: CoinGecko's perp data is ~11 minutes old when served. */
-export const DATA_LAG_MS = 12 * 60_000;
+/** A reading counts as the opening price once its fair value reflects this much trading after the bell... */
+export const OPEN_SETTLE_MS = 60_000;
+/** ...and no more than this (later readings have drifted away from the open). */
+const OPEN_LATEST_MS = OPEN_SETTLE_MS + NEAR_BELL_MS;
+const OPEN_SEARCH_MS = 30 * 60_000;
 /** Below this the opening gap is noise, so no lead time is given. */
 export const LEAD_MIN_GAP_BPS = 50;
 /** Readings further apart than this are a recorder outage, not a trend. */
@@ -73,13 +77,15 @@ interface Reading {
   t: number;
   s: Session;
   f: number;
+  /** The moment f reflects (unix ms). */
+  asOf: number;
 }
 
 function readings(rows: readonly HistoryRow[]): Reading[] {
   const out: Reading[] = [];
   for (const r of rows) {
     const t = Date.parse(r.t);
-    if (r.f != null && Number.isFinite(r.f) && r.f > 0 && Number.isFinite(t)) out.push({ t, s: r.s, f: r.f });
+    if (r.f != null && Number.isFinite(r.f) && r.f > 0 && Number.isFinite(t)) out.push({ t, s: r.s, f: r.f, asOf: fairAsOfMs(r, t) });
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -146,9 +152,9 @@ function openAfter(close: Reading, stretch: readonly Reading[], rs: readonly Rea
   const date = dayOf(rs[first].t);
   const bell = regularSession(date).open.getTime();
   let open: Reading | null = null;
-  for (let j = first; j < rs.length && rs[j].s === "regular" && rs[j].t <= bell + DATA_LAG_MS + NEAR_BELL_MS; j++) {
-    if (rs[j].t >= bell + DATA_LAG_MS) {
-      open = rs[j];
+  for (let j = first; j < rs.length && rs[j].s === "regular" && rs[j].t <= bell + OPEN_SEARCH_MS; j++) {
+    if (rs[j].asOf >= bell + OPEN_SETTLE_MS) {
+      if (rs[j].asOf <= bell + OPEN_LATEST_MS) open = rs[j];
       break;
     }
   }

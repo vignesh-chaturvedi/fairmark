@@ -2,7 +2,8 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { getDerivativesForRwas, getWalletBalances, getWalletPnl, type WalletTokenPnl } from "../coingecko";
 import { coingeckoConfig } from "../config";
-import { computeFairValue, toVenueQuotes, type FairMethod } from "../fair-value";
+import { fairValueNow, toVenueQuotes, type FairMethod, type LivePerps } from "../fair-value";
+import { getLivePerps } from "../live-perps";
 import { getQuote, USDC_MINT } from "../jupiter";
 import { classifySession, nextRegularOpen, sessionLabel, type Session } from "../market-hours";
 import { sum, valuePosition, type PositionValues } from "../positions";
@@ -132,8 +133,10 @@ export async function getPositions(address: string): Promise<PositionsResult> {
     }),
   ]);
   const nowSec = Math.floor(now.getTime() / 1000);
+  // CoinGecko's tickers are ~11 minutes old: bring each consensus up to date with live venue prices.
+  const live: LivePerps = tickers.length ? await getLivePerps() : new Map();
   const fairByRwa = new Map(
-    heldAssets.map((a) => [a.rwaId, computeFairValue(toVenueQuotes(tickers.filter((t) => t.rwa_id === a.rwaId)), session, nowSec)]),
+    heldAssets.map((a) => [a.rwaId, fairValueNow(toVenueQuotes(tickers.filter((t) => t.rwa_id === a.rwaId)), live, nowSec)]),
   );
   const pnlByMint = new Map<string, WalletTokenPnl>((pnl?.token_stats ?? []).map((t) => [t.address, t]));
 

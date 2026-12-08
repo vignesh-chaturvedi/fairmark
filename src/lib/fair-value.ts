@@ -14,9 +14,15 @@
  *
  * The band is the OI-weighted 25th-75th percentile of perp prices, so a wide
  * band means the venues disagree and the number deserves less trust.
+ *
+ * CoinGecko serves these tickers about 11 minutes after the fact (every
+ * ticker's last trade is 10+ minutes back), while Jupiter quotes are live. So
+ * fairValueNow picks the rule for the session the tickers were taken in, then
+ * rolls the consensus forward by how far the same venues' own contracts have
+ * moved since, from their live public prices (see ./live-perps).
  */
 import type { DerivativeTicker } from "./coingecko";
-import type { Session } from "./market-hours";
+import { classifySession, type Session } from "./market-hours";
 import { median, weightedMedian, weightedQuantile } from "./stats";
 
 export interface VenueQuote {
@@ -56,7 +62,38 @@ export interface FairValue {
   indexMedian: number | null;
   perpMedian: number | null;
   venues: VenueQuote[];
+  /** Unix seconds: when CoinGecko's tickers behind the consensus were taken (OI-weighted median of their last trades). */
+  dataAt: number | null;
+  /** Unix seconds: the moment `value` reflects (the live prices it was rolled forward with, else dataAt). */
+  asOf: number | null;
+  /** CoinGecko's consensus before rolling forward. */
+  consensus: number | null;
+  /** How the consensus was rolled forward to now, if it was. */
+  live: LiveRoll | null;
 }
+
+/** A venue's own contract price right now, from its public API. */
+export interface LivePerp {
+  price: number;
+  /** Unix seconds. */
+  at: number;
+}
+/** Live perp prices keyed by liveKey(CoinGecko exchange id, CoinGecko symbol). */
+export type LivePerps = ReadonlyMap<string, LivePerp>;
+export const liveKey = (exchangeId: string, symbol: string) => `${exchangeId}|${symbol}`;
+
+export interface LiveRoll {
+  /** Median of the venues' moves since their CoinGecko tickers: value = consensus x factor. */
+  factor: number;
+  venues: Array<{ exchangeId: string; venue: string; symbol: string; then: number; now: number; move: number }>;
+}
+
+/** A venue's CoinGecko ticker must be from about the same moment as the consensus for its move to apply. */
+export const LIVE_MAX_SKEW_SEC = 5 * 60;
+/** A bigger move than this since the ticker means a wrong contract or a broken feed, not the market. */
+export const LIVE_MAX_MOVE = 0.25;
+/** Venues whose move is further than this from the median move are left out. */
+export const LIVE_AGREE = 0.01;
 
 export interface FairValueOptions {
   /** Tickers whose last trade is older than this are ignored. */
@@ -138,8 +175,79 @@ export function computeFairValue(
   const low = weightedQuantile(points, 0.25);
   const high = weightedQuantile(points, 0.75);
   const bandBps = value && low != null && high != null ? ((high - low) / value) * 10_000 : null;
+  const dataAt = tickersAt(used);
 
-  return { value, method, low, high, bandBps, venuesUsed: used.length, indexMedian, perpMedian, venues };
+  return {
+    value,
+    method,
+    low,
+    high,
+    bandBps,
+    venuesUsed: used.length,
+    indexMedian,
+    perpMedian,
+    venues,
+    dataAt,
+    asOf: dataAt,
+    consensus: value,
+    live: null,
+  };
+}
+
+/** When CoinGecko's tickers were taken: the open-interest-weighted median of their last trades (unix seconds). */
+export function tickersAt(quotes: readonly VenueQuote[]): number | null {
+  const at = weightedMedian(
+    quotes.filter((q) => q.lastTradedAt != null && q.openInterestUsd > 0).map((q) => ({ value: q.lastTradedAt!, weight: q.openInterestUsd })),
+  );
+  return at == null ? null : Math.round(at);
+}
+
+/**
+ * Roll the consensus forward to now: each consensus venue with a live price moved
+ * by live / ticker price since its CoinGecko ticker; the consensus moves by the
+ * median of those moves. Only venues whose ticker is from the consensus's moment,
+ * whose live price is newer and whose move is plausible count, and outliers
+ * against the median move are dropped. Without any, the consensus stands.
+ */
+export function rollForward(fair: FairValue, live: LivePerps): FairValue {
+  if (fair.value == null || fair.dataAt == null || live.size === 0) return fair;
+  const moves: Array<LiveRoll["venues"][number] & { at: number }> = [];
+  for (const v of fair.venues) {
+    if (v.excluded || v.lastTradedAt == null || !(v.price > 0)) continue;
+    if (Math.abs(v.lastTradedAt - fair.dataAt) > LIVE_MAX_SKEW_SEC) continue;
+    const l = live.get(liveKey(v.exchangeId, v.symbol));
+    if (!l || !(l.price > 0) || l.at <= v.lastTradedAt) continue;
+    const move = l.price / v.price;
+    if (Math.abs(move - 1) > LIVE_MAX_MOVE) continue;
+    moves.push({ exchangeId: v.exchangeId, venue: v.venue, symbol: v.symbol, then: v.price, now: l.price, move, at: l.at });
+  }
+  const mid = median(moves.map((m) => m.move));
+  if (mid == null) return fair;
+  const agree = moves.filter((m) => Math.abs(m.move / mid - 1) <= LIVE_AGREE);
+  const factor = median(agree.map((m) => m.move));
+  if (factor == null) return fair;
+  const scale = (x: number | null) => (x == null ? null : x * factor);
+  return {
+    ...fair,
+    value: fair.value * factor,
+    low: scale(fair.low),
+    high: scale(fair.high),
+    asOf: Math.round(median(agree.map((m) => m.at))!),
+    live: {
+      factor,
+      venues: agree.map((m) => ({ exchangeId: m.exchangeId, venue: m.venue, symbol: m.symbol, then: m.then, now: m.now, move: m.move })),
+    },
+  };
+}
+
+/**
+ * Fair value now: CoinGecko's consensus under the rule for the session its tickers
+ * were taken in (right after the bell they still show the pre-market), rolled
+ * forward to now with live venue prices.
+ */
+export function fairValueNow(quotes: readonly VenueQuote[], live: LivePerps, nowSec: number, opts: FairValueOptions = {}): FairValue {
+  const at = tickersAt(quotes) ?? nowSec;
+  return rollForward(computeFairValue(quotes, classifySession(new Date(at * 1000)), nowSec, opts), live);
 }
 
 export const methodLabel: Record<FairMethod, string> = {

@@ -146,7 +146,8 @@ function HowItWorks() {
         <h3 className="mb-1.5 text-base font-semibold">1 · Fair value, 24/7</h3>
         <p className="text-muted">
           CoinGecko lists every perpetual future on each stock across venues. In the US regular session we take the median of
-          the venues&apos; index prices; at any other time, the open-interest-weighted median of perp prices.
+          the venues&apos; index prices; at any other time, the open-interest-weighted median of perp prices. Those tickers are
+          about 11 minutes old, so we bring the result up to date with the live move of the same venues&apos; contracts.
         </p>
       </div>
       <div className="rounded-xl border border-line bg-panel p-5">

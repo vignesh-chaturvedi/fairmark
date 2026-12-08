@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { price, tokenAmount, usdValue } from "@/lib/format";
+import { duration, price, tokenAmount, usdValue } from "@/lib/format";
 import type { BuildResult, BuyQuoteResult } from "@/lib/server/buy";
 import { Attribution } from "./attribution";
 import { Num, Panel, PremiumBadge } from "./ui";
@@ -167,7 +167,12 @@ export function BuyAtFair({ rwaId, symbol, available }: { rwaId: string; symbol:
           <div className="flex flex-col gap-3 text-sm">
             <p className="text-muted">
               Fair value <Num className="text-ink">{price(fair.value)}</Num> per share from {fair.venuesUsed} perp venues ·{" "}
-              {fair.sessionLabel}
+              {fair.sessionLabel} ·{" "}
+              {fair.liveVenues > 0
+                ? "brought up to date with live venue prices"
+                : fair.dataAgeSec != null
+                  ? `CoinGecko data ${duration(fair.dataAgeSec * 1000)} old`
+                  : "CoinGecko data"}
             </p>
             <ul className="flex flex-col divide-y divide-line border-y border-line" aria-label="You pay per share, by Solana token">
               {quote.candidates.map((c) => (

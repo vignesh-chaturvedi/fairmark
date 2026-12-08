@@ -12,7 +12,7 @@ import { TokenGauge } from "@/components/token-gauge";
 import { LEAD_MIN_GAP_BPS, type OpenSummary, type UsOpen } from "@/lib/fair-history";
 import { getFairHistory, getPremiumHistory } from "@/lib/server/history";
 import { AssetLogo, Num, Panel, PremiumBadge, SessionPill } from "@/components/ui";
-import { exclusionLabel, methodLabel } from "@/lib/fair-value";
+import { exclusionLabel, methodLabel, type FairValue } from "@/lib/fair-value";
 import { bps, duration, funding, multiplier, pctDelta, price, relativeTime, shortAddress, usdValue } from "@/lib/format";
 import type { AssetSnapshot, TokenSnapshot } from "@/lib/snapshot";
 import { getAssetSnapshot } from "@/lib/server/data";
@@ -243,10 +243,10 @@ function OpenScorecard({ opens, summary }: { opens: UsOpen[]; summary: OpenSumma
         </table>
       </div>
       <p className="text-xs text-muted">
-        All Fairmark readings, every 4 minutes. CoinGecko&apos;s perp data is about 11 minutes old when served, so each reading trails the market by
-        that much. Last close: the final reading before the closing bell. Opened at: the first reading from 9:42 ET, the first to reflect the opening
-        trades. Both are the venues&apos; index prices, which track the stock in US hours. Before the bell: the last 24/7 fair value recorded before
-        9:30. Moved: since when fair value had been more than halfway from the close to the opening price.
+        All Fairmark readings, every 4 minutes. Last close: the final reading before the closing bell. Opened at: the first reading that reflects the
+        opening trades (9:31 ET now that fair value is brought up to date live; 9:42 ET for older readings, which trailed CoinGecko&apos;s ~11-minute
+        delay). Before the bell: the last 24/7 fair value recorded before 9:30. Moved: since when fair value had been more than halfway from the close
+        to the opening price.
       </p>
     </div>
   );
@@ -319,9 +319,9 @@ async function HistoryPanel({ rwaId, colorOf, range }: { rwaId: string; colorOf:
           legend={false}
         />
         <p className="text-xs text-muted">
-          Each quote is compared with fair value for the same moment. CoinGecko&apos;s perp data is about 11 minutes old when served, so a quote is
-          matched with the fair value read 12 minutes later (the newest minutes fill in as that arrives). Quotes taken just as fair value jumped more
-          than 1% are left out, since they could belong to either side of the jump.
+          Each quote is compared with fair value for the same moment. Fair value is now brought up to date with live venue prices; older readings
+          carried CoinGecko&apos;s consensus from about 11 minutes earlier, so their quotes are matched with the reading about 12 minutes later.
+          Quotes taken just as fair value jumped more than 1% are left out, since they could belong to either side of the jump.
         </p>
       </div>
       <Attribution also="executable quotes by Jupiter" />
@@ -367,6 +367,7 @@ async function FairValueBlock({ id }: { id: string }) {
       ) : (
         <span className="text-sm text-muted">No perpetual futures trade on this asset yet.</span>
       )}
+      <Freshness fair={f} at={Date.parse(t) / 1000} />
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted sm:justify-end">
         <SessionPill session={session} label={sessionLabel} />
         <span>
@@ -380,6 +381,22 @@ async function FairValueBlock({ id }: { id: string }) {
         </span>
       </span>
     </div>
+  );
+}
+
+/** How current fair value is: the age of CoinGecko's consensus and the live move that brought it up to date. */
+function Freshness({ fair, at }: { fair: FairValue; at: number }) {
+  if (fair.value == null || fair.dataAt == null) return null;
+  const age = duration((at - fair.dataAt) * 1000);
+  if (!fair.live) {
+    return <span className="text-sm text-muted">CoinGecko&apos;s consensus from {age} ago; no live venue price to bring it up to date</span>;
+  }
+  const n = fair.live.venues.length;
+  return (
+    <span className="text-sm text-muted" title={fair.live.venues.map((v) => `${v.venue} ${pctDelta(v.move - 1)}`).join(" · ")}>
+      Up to date: CoinGecko&apos;s consensus from <Num>{age}</Num> ago, moved <Num className="text-ink">{pctDelta(fair.live.factor - 1)}</Num> since by
+      live prices on {n} {n === 1 ? "venue" : "venues"}
+    </span>
   );
 }
 
@@ -514,14 +531,16 @@ function Pools({ a }: { a: AssetSnapshot }) {
 function Venues({ a, t }: { a: AssetSnapshot; t: string }) {
   const asOf = new Date(t);
   const rows = [...a.fair.venues].sort((x, y) => y.openInterestUsd - x.openInterestUsd);
+  const liveBy = new Map((a.fair.live?.venues ?? []).map((x) => [`${x.exchangeId}|${x.symbol}`, x]));
   return (
     <Panel title={`Perpetual futures (${rows.length} venues via CoinGecko)`} aside={<>Used for fair value unless marked</>}>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[880px] text-sm">
           <thead className="text-left text-xs text-muted">
             <tr className="border-b border-line">
               <th className="px-4 py-2 font-medium">Venue</th>
               <th className="px-3 py-2 text-right font-medium">Perp price</th>
+              <th className="px-3 py-2 text-right font-medium">Live now</th>
               <th className="px-3 py-2 text-right font-medium">Index</th>
               <th className="px-3 py-2 text-right font-medium">Funding</th>
               <th className="px-3 py-2 text-right font-medium">Open interest</th>
@@ -537,6 +556,9 @@ function Venues({ a, t }: { a: AssetSnapshot; t: string }) {
                 </td>
                 <td className="px-3 py-2 text-right">
                   <Num>{price(v.price)}</Num>
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 text-right">
+                  <LiveCell move={liveBy.get(`${v.exchangeId}|${v.symbol}`)} />
                 </td>
                 <td className="px-3 py-2 text-right">
                   <Num>{price(v.index)}</Num>
@@ -555,7 +577,20 @@ function Venues({ a, t }: { a: AssetSnapshot; t: string }) {
           </tbody>
         </table>
       </div>
-      <Attribution />
+      <p className="border-t border-line px-4 py-2 text-xs text-muted">
+        CoinGecko&apos;s tickers are about 11 minutes old (see Last trade), so fair value is brought up to date by the median move since then of
+        the venues&apos; own live prices (Live now: OKX, Gate, Bitget and MEXC public APIs; Binance and Bybit don&apos;t serve our US server).
+      </p>
+      <Attribution also="live prices from OKX, Gate, Bitget and MEXC" />
     </Panel>
+  );
+}
+
+function LiveCell({ move }: { move: NonNullable<FairValue["live"]>["venues"][number] | undefined }) {
+  if (!move) return <span className="text-muted">--</span>;
+  return (
+    <>
+      <Num>{price(move.now)}</Num> <Num className="text-xs text-muted">{pctDelta(move.move - 1)}</Num>
+    </>
   );
 }

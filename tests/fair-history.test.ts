@@ -69,6 +69,14 @@ describe("usOpens", () => {
     expect(o.leadT).toBe(Date.parse("2026-12-07T11:59:00Z"));
   });
 
+  it("uses the first reading after the bell once fair value is rolled forward live", () => {
+    // Rolled-forward rows record their as-of offset (a, seconds): fair value reflects the reading's own moment.
+    const live = weekend.map((x) => ({ ...x, a: 100 }));
+    const [o] = usOpens(live.map((x) => (x.t === "2026-12-07T14:31:00Z" ? { ...x, f: 364.2 } : x)));
+    expect(o.openT).toBe(Date.parse("2026-12-07T14:31:00Z"));
+    expect(o.open).toBe(364.2);
+  });
+
   it("gives no lead time for a small gap, or when fair value only got there at the end", () => {
     const small = weekend.map((x) => (x.s === "regular" && x.t.startsWith("2026-12-07") ? { ...x, f: 411 } : x));
     expect(usOpens(small)[0].leadT).toBeNull();

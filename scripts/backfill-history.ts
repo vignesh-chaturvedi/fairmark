@@ -18,7 +18,13 @@ const HISTORY_DIR = path.join(DIR, "history");
 interface CompactLine {
   t: string;
   session: Session;
-  assets: Array<{ id: string; fair: number | null; tok: Array<{ mint: string; pAsk: number | null; pBid: number | null }> }>;
+  assets: Array<{
+    id: string;
+    fair: number | null;
+    /** When fair reflects (unix s); missing before fair value was rolled forward live. */
+    at?: number | null;
+    tok: Array<{ mint: string; pAsk: number | null; pBid: number | null }>;
+  }>;
 }
 
 async function main() {
@@ -45,6 +51,7 @@ async function main() {
           snap.session,
           a.fair,
           a.tok.filter((t) => comparable.has(t.mint)).map((t) => ({ mint: t.mint, ask: t.pAsk, bid: t.pBid })),
+          a.at,
         );
         if (Object.keys(row.tk).length) out.set(a.id, [...(out.get(a.id) ?? []), JSON.stringify(row)]);
       }

@@ -12,8 +12,9 @@ import {
   type OnchainPool,
 } from "./coingecko";
 import { coingeckoConfig, USD_STABLE_MINTS, WSOL_MINT } from "./config";
-import { computeFairValue, toVenueQuotes, type FairValue } from "./fair-value";
+import { fairValueNow, toVenueQuotes, type FairValue, type LivePerps } from "./fair-value";
 import { getTwoSidedQuote, type TwoSidedQuote } from "./jupiter";
+import { getLivePerps } from "./live-perps";
 import { classifySession, nextRegularOpen, sessionLabel, type Session } from "./market-hours";
 import { getMintFacts, type MintFacts } from "./solana/mint";
 import { SUSPECT_PREMIUM_BPS, unitInfo, type UnitInfo } from "./units";
@@ -166,8 +167,12 @@ export async function buildSnapshot(universe: Universe, opts: SnapshotOptions = 
     if (quoteErrors.size) warnings.push(`${quoteErrors.size} token quotes failed`);
   }
 
+  // CoinGecko's tickers are ~11 minutes old: roll each consensus forward with live
+  // venue prices, fetched after the quotes so fair value matches their moment.
+  const live: LivePerps = tickers.length ? await getLivePerps() : new Map();
+
   const out: AssetSnapshot[] = assets.map((asset) => {
-    const fair = computeFairValue(toVenueQuotes(tickersByRwa.get(asset.rwaId) ?? []), session, nowSec);
+    const fair = fairValueNow(toVenueQuotes(tickersByRwa.get(asset.rwaId) ?? []), live, nowSec);
     const tokens = asset.tokens.map((tok) =>
       tokenSnapshot({
         tok,

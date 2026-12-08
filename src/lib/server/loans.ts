@@ -1,7 +1,8 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 import { getDerivativesForRwas } from "../coingecko";
-import { computeFairValue, toVenueQuotes } from "../fair-value";
+import { fairValueNow, toVenueQuotes, type LivePerps } from "../fair-value";
+import { getLivePerps } from "../live-perps";
 import { getLoan, getUserObligationIds, KAMINO_STOCK_MARKETS, type KaminoLoan } from "../kamino";
 import { classifySession, nextRegularOpen, sessionLabel, type Session } from "../market-hours";
 import { shadowHealth, type ShadowHealth, type StockMark } from "../shadow-health";
@@ -83,8 +84,10 @@ export async function getLoans(wallet: string): Promise<LoansResult> {
     }),
   ]);
   const nowSec = Math.floor(now.getTime() / 1000);
+  // CoinGecko's tickers are ~11 minutes old: bring each consensus up to date with live venue prices.
+  const live: LivePerps = tickers.length ? await getLivePerps() : new Map();
   const fair = new Map(
-    assets.map((a) => [a.rwaId, computeFairValue(toVenueQuotes(tickers.filter((t) => t.rwa_id === a.rwaId)), session, nowSec).value]),
+    assets.map((a) => [a.rwaId, fairValueNow(toVenueQuotes(tickers.filter((t) => t.rwa_id === a.rwaId)), live, nowSec).value]),
   );
 
   const marks = new Map<string, StockMark>();

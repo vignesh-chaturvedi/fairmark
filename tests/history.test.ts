@@ -25,6 +25,8 @@ describe("historyRow", () => {
     ]);
     expect(r.tk).toEqual({ A: [3.1, -1] });
     expect(r.f).toBe(419.1235);
+    expect(r.a).toBeUndefined();
+    expect(historyRow("2026-12-02T12:00:00Z", "pre", 419, [], Date.parse("2026-12-02T12:02:30Z") / 1000).a).toBe(150);
   });
 });
 
@@ -85,6 +87,14 @@ describe("alignToFair", () => {
     const mids = seriesFor(alignToFair(rows), "M").map((p) => p.mid);
     // 10:00 is matched right where fair value jumped 10%, so it's left out as ambiguous.
     expect(mids).toEqual([0, 0, null, 0, 0, null, null, null]);
+  });
+
+  it("matches live-rolled rows with their own fair value, and finds the match across the switch", () => {
+    // From 10:12 on, rows carry a (fair value reflects 100 s after the row); before, fair value trailed by ~11 min.
+    const mixed = rows.map((r, i) => (i >= 5 ? { ...r, a: 100 } : r));
+    const mids = seriesFor(alignToFair(mixed), "M").map((p) => p.mid);
+    expect(mids.slice(5)).toEqual([0, 0, 0]); // live rows: their own fair value
+    expect(mids[1]).toBe(0); // 09:56's moment is covered by the 10:08 reading (old row, fair as of 09:57)
   });
 
   it("skips quotes whose later reading is missing (recorder outage)", () => {

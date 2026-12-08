@@ -43,6 +43,10 @@ function compact(s: Snapshot) {
     assets: s.assets.map((a) => ({
       id: a.rwaId,
       fair: a.fair.value,
+      // When fair reflects (unix s), CoinGecko's consensus before rolling forward, and the live factor.
+      at: a.fair.asOf,
+      cg: a.fair.consensus,
+      lf: a.fair.live?.factor ?? null,
       m: a.fair.method,
       lo: a.fair.low,
       hi: a.fair.high,
@@ -91,6 +95,7 @@ async function cycle(n: number) {
       snap.session,
       a.fair.value,
       a.tokens.filter((t) => t.premiumBps && !t.suspect).map((t) => ({ mint: t.mint, ask: t.premiumBps!.ask, bid: t.premiumBps!.bid })),
+      a.fair.asOf,
     );
     if (row.f != null || Object.keys(row.tk).length) await appendFile(path.join(HISTORY_DIR, `${a.rwaId}.jsonl`), JSON.stringify(row) + "\n");
   }

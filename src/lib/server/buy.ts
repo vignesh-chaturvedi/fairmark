@@ -1,8 +1,9 @@
 import "server-only";
 import { GUARD_CUSHION_BPS, guardSlippageBps, limitPerShare, LIMITS, pricePerShare, withinLimit, worstPerShare } from "../buy-guard";
 import { getDerivativesForRwas } from "../coingecko";
-import { computeFairValue, toVenueQuotes, type FairMethod } from "../fair-value";
+import { fairValueNow, toVenueQuotes, type FairMethod } from "../fair-value";
 import { buildSwapTransaction, getQuote, USDC_MINT, type JupiterQuote } from "../jupiter";
+import { getLivePerps } from "../live-perps";
 import { classifySession, sessionLabel, type Session } from "../market-hours";
 import { getMintFacts } from "../solana/mint";
 import { getSolBalance, getTokenBalance, isAddress } from "../solana/rpc";
@@ -19,7 +20,14 @@ export interface FairNow {
   bandBps: number | null;
   session: Session;
   sessionLabel: string;
+  /** The moment the value reflects (ISO). */
   asOf: string;
+  /** When CoinGecko's tickers behind it were taken (ISO). */
+  dataAt: string | null;
+  /** Venues whose live prices rolled CoinGecko's consensus forward to now (0: not rolled forward). */
+  liveVenues: number;
+  /** Age of CoinGecko's tickers at quote time, in seconds. */
+  dataAgeSec: number | null;
 }
 
 export interface BuyCandidate {
@@ -69,13 +77,14 @@ export function parseBuyInput(body: unknown): BuyInput | string {
   return { rwaId, usd, maxPremiumBps, owner: typeof b.owner === "string" ? b.owner : undefined };
 }
 
-/** Fair value right now, from live CoinGecko derivatives data. */
+/** Fair value right now: CoinGecko's derivatives consensus, rolled forward with live venue prices. */
 async function fairNow(asset: UniverseAsset): Promise<FairNow | null> {
   const now = new Date();
   const session = classifySession(now);
-  const tickers = await getDerivativesForRwas([asset.rwaId]);
-  const fv = computeFairValue(toVenueQuotes(tickers), session, Math.floor(now.getTime() / 1000));
+  const [tickers, live] = await Promise.all([getDerivativesForRwas([asset.rwaId]), getLivePerps()]);
+  const fv = fairValueNow(toVenueQuotes(tickers), live, Math.floor(now.getTime() / 1000));
   if (fv.value == null) return null;
+  const iso = (sec: number | null) => (sec == null ? null : new Date(sec * 1000).toISOString());
   return {
     value: fv.value,
     method: fv.method,
@@ -83,7 +92,10 @@ async function fairNow(asset: UniverseAsset): Promise<FairNow | null> {
     bandBps: fv.bandBps,
     session,
     sessionLabel: sessionLabel(session),
-    asOf: now.toISOString(),
+    asOf: iso(fv.asOf) ?? now.toISOString(),
+    dataAt: iso(fv.dataAt),
+    liveVenues: fv.live?.venues.length ?? 0,
+    dataAgeSec: fv.dataAt == null ? null : Math.max(0, Math.round(now.getTime() / 1000 - fv.dataAt)),
   };
 }
 

@@ -1,6 +1,7 @@
 /**
  * Premium history: one compact row per recorder cycle per asset.
- *   { t, s: session, f: fair value, tk: { [mint]: [ask premium bps, bid premium bps] } }
+ *   { t, s: session, f: fair value, a: seconds from t to the moment f reflects,
+ *     tk: { [mint]: [ask premium bps, bid premium bps] } }
  * Files live in data/recordings/history/<rwaId>.jsonl.
  */
 import type { Session } from "./market-hours";
@@ -10,6 +11,12 @@ export interface HistoryRow {
   t: string;
   s: Session;
   f: number | null;
+  /**
+   * Seconds from `t` to the moment `f` reflects. Missing on rows recorded before
+   * fair value was rolled forward live, when it was CoinGecko's consensus from
+   * about 11 minutes earlier (LEGACY_FAIR_OFFSET_MS).
+   */
+  a?: number;
   tk: Record<string, [number | null, number | null]>;
 }
 
@@ -42,6 +49,8 @@ export function historyRow(
   session: Session,
   fair: number | null,
   tokens: Array<{ mint: string; ask: number | null; bid: number | null }>,
+  /** Unix seconds: the moment `fair` reflects. */
+  fairAsOf?: number | null,
 ): HistoryRow {
   const tk: HistoryRow["tk"] = {};
   for (const x of tokens) {
@@ -49,7 +58,17 @@ export function historyRow(
     if (Math.abs((x.ask + x.bid) / 2) > SUSPECT_PREMIUM_BPS) continue;
     tk[x.mint] = [round1(x.ask), round1(x.bid)];
   }
-  return { t, s: session, f: fair == null ? null : Math.round(fair * 1e4) / 1e4, tk };
+  const row: HistoryRow = { t, s: session, f: fair == null ? null : Math.round(fair * 1e4) / 1e4, tk };
+  if (fair != null && fairAsOf != null && Number.isFinite(fairAsOf)) row.a = Math.round(fairAsOf - Date.parse(t) / 1000);
+  return row;
+}
+
+/** Fair value in rows from before it was rolled forward live trailed the row by about this much. */
+export const LEGACY_FAIR_OFFSET_MS = -11 * 60_000;
+
+/** The moment a row's fair value reflects (unix ms). */
+export function fairAsOfMs(r: HistoryRow, t = Date.parse(r.t)): number {
+  return t + (r.a != null ? r.a * 1000 : LEGACY_FAIR_OFFSET_MS);
 }
 
 export function parseHistory(text: string, sinceMs: number): HistoryRow[] {
@@ -106,37 +125,50 @@ export function seriesStats(rows: readonly HistoryRow[], points: readonly Histor
   return { current: last?.mid ?? null, regularAvg: avg(reg), offHoursAvg: avg(off), widest, points: reg.length + off.length };
 }
 
-/**
- * How much later fair value for the same moment arrives. CoinGecko's perp tickers are
- * about 11 minutes old when served (every ticker's last trade is 10+ minutes back),
- * and a cycle's Jupiter quotes are taken up to ~3 minutes after its fair value.
- * Measured on the recordings: quotes sit closest to fair value read 8-12 minutes
- * later (median |premium| across stocks 23 bps unaligned, 15 bps aligned).
- */
-export const FAIR_LAG_MS = 12 * 60_000;
+/** A cycle's Jupiter quotes come on average about a minute after its row time. */
+const QUOTE_OFFSET_MS = 60_000;
+/** The fair value used must reflect a moment this close to the quote. */
 const ALIGN_SLACK_MS = 3 * 60_000;
 /** A fair-value jump this big right at the matching moment makes the match ambiguous. */
 const AMBIGUOUS_JUMP = 0.01;
+const SEARCH_BACK_MS = 10 * 60_000;
+const SEARCH_AHEAD_MS = 20 * 60_000;
 
 /**
- * Re-price every token quote against fair value for the same moment: the reading
- * nearest to FAIR_LAG_MS later. Quotes are left out when there is no such reading
- * yet (the last few minutes) or near a recorder outage, and when fair value jumped
- * more than 1% between that reading and its neighbour across the matching moment,
- * since the lag isn't exact to the minute and the quote could belong either side.
+ * Re-price every token quote against fair value for the same moment. Rows record
+ * when their fair value is "as of" (fairAsOfMs): live-rolled rows reflect their own
+ * moment, while older rows carried CoinGecko's consensus from ~11 minutes earlier,
+ * so their quotes are matched with the reading about 12 minutes later. Measured on
+ * those older recordings, the match cuts the typical stock's average premium from
+ * 23 to 15 bps. Quotes are left out when no fair value is close enough to their
+ * moment (the newest minutes of old rows, recorder outages), and when fair value
+ * jumped more than 1% right at the matching moment, since the quote could belong
+ * to either side of the jump.
  */
-export function alignToFair(rows: readonly HistoryRow[], lagMs = FAIR_LAG_MS): HistoryRow[] {
+export function alignToFair(rows: readonly HistoryRow[]): HistoryRow[] {
   const ts = rows.map((r) => Date.parse(r.t));
-  let j = 0;
+  const asOf = rows.map((r, i) => fairAsOfMs(r, ts[i]));
+  let lo = 0;
   return rows.map((r, i) => {
-    const target = ts[i] + lagMs;
-    while (j < rows.length - 1 && Math.abs(ts[j + 1] - target) <= Math.abs(ts[j] - target)) j++;
-    const later = rows[j];
+    const target = ts[i] + QUOTE_OFFSET_MS;
+    while (ts[lo] < ts[i] - SEARCH_BACK_MS) lo++;
+    let j = -1;
+    for (let k = lo; k < rows.length && ts[k] <= ts[i] + SEARCH_AHEAD_MS; k++) {
+      if (rows[k].f != null && (j < 0 || Math.abs(asOf[k] - target) < Math.abs(asOf[j] - target))) j = k;
+    }
     const f0 = r.f;
-    if (f0 == null || later.f == null || Math.abs(ts[j] - target) > ALIGN_SLACK_MS) return { ...r, tk: {} };
-    const f1 = later.f;
-    const across = rows[ts[j] >= target ? j - 1 : j + 1]?.f;
-    if (across != null && Math.abs(across / f1 - 1) > AMBIGUOUS_JUMP) return { ...r, tk: {} };
+    if (f0 == null || j < 0 || Math.abs(asOf[j] - target) > ALIGN_SLACK_MS) return { ...r, tk: {} };
+    const f1 = rows[j].f!;
+    // The nearest fair value on the other side of the moment: a jump between the two makes the match ambiguous.
+    const before = asOf[j] >= target;
+    let across = -1;
+    for (let k = lo; k < rows.length && ts[k] <= ts[i] + SEARCH_AHEAD_MS; k++) {
+      if (rows[k].f == null || (before ? asOf[k] >= target : asOf[k] <= target)) continue;
+      if (across < 0 || Math.abs(asOf[k] - target) < Math.abs(asOf[across] - target)) across = k;
+    }
+    if (across >= 0 && Math.abs(asOf[across] - target) <= 2 * ALIGN_SLACK_MS && Math.abs(rows[across].f! / f1 - 1) > AMBIGUOUS_JUMP) {
+      return { ...r, tk: {} };
+    }
     const reprice = (x: number | null) => (x == null ? null : round1(((f0 * (1 + x / 1e4)) / f1 - 1) * 1e4));
     const tk: HistoryRow["tk"] = {};
     for (const [mint, [ask, bid]] of Object.entries(r.tk)) tk[mint] = [reprice(ask), reprice(bid)];
