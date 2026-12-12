@@ -10,6 +10,26 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 
 ![The board: a market map of every stock with Solana liquidity, each tile sized by its liquidity and coloured by how far its cheapest Solana token trades from fair value (blue cheap, orange rich)](docs/screenshots/board.png)
 
+## For judges
+
+The live app has been recording since 2 Dec 2026, so its history charts and US-open scorecard are filled in; a fresh local copy starts with none. Four places to look:
+
+1. **[The board](https://104-197-33-231.sslip.io):** every stock token on Solana against its 24/7 fair value. A tile's colour is based on the midpoint of $1,000 Jupiter buy and sell quotes per share versus fair value.
+2. **[Tesla](https://104-197-33-231.sslip.io/stock/tesla):** fair value around the clock against the last close. By 6:59 am New York time on Monday 7 Dec, fair value was down 9.8%. The opening reading was down 11.4%. The scorecard below grades every US open; [the track record](#fair-value-before-the-bell) sums them up.
+3. **Buy at fair** (on any stock page): press *Get price* without a wallet. Compare quotes per share and check the worst possible fill against your limit. If the best quote exceeds the limit, Fairmark shows why it refuses the trade.
+4. **[Positions](https://104-197-33-231.sslip.io/positions):** any Solana wallet's stock tokens valued at fair value, and Kamino loans backed by them re-marked at fair value while lenders' oracles sit on the last close.
+
+Run it yourself (Node 22+):
+
+```bash
+git clone https://github.com/vignesh-chaturvedi/fairmark && cd fairmark
+npm install
+npm test                       # unit tests, no keys needed
+cp .env.example .env.local     # set COINGECKO_API_KEY: an Analyst/Pro key (COINGECKO_API_PLAN=pro) or a free Demo key (=demo)
+npm run dev                    # open http://localhost:3000
+npm run record                 # optional, second terminal: quotes up to 50 tokens by default and builds history
+```
+
 ## Why this is harder than it looks
 
 A naive "premium tracker" compares a DEX price with the stock price. On 1 Dec 2026, during US market hours, that said **SPYx was 1.26% overpriced**. It wasn't:
@@ -40,9 +60,11 @@ One more trap showed up in the recordings: **fair value arrives late.** CoinGeck
 | Positions | For any wallet: every stock token valued at fair value 24/7, the USDC a real full-size sell on Solana would return right now (Jupiter), and PnL at fair. Share counts are raw balance × the onchain multiplier, matching what wallets display (CoinGecko reports raw balances). |
 | Shadow health | Kamino loans backed by stock tokens (xStocks, Sentora xStocks and Backpack markets). Lenders' stock oracles hold the last close while US markets are shut; Fairmark re-marks that collateral at 24/7 fair value and recomputes health with Kamino's own rule (debt vs Σ collateral × liquidation LTV). It shows health at the lender's prices vs at fair, each stock's liquidation price, and how far all stocks can fall together before liquidation. |
 
+### Fair value before the bell
+
 ![Tesla, 2 to 7 Dec 2026: fair value around the clock against the last US close. On Monday 7 Dec fair value fell 9.8% at 6:59 am New York time, two and a half hours before the bell, and Tesla opened 11.4% below Friday's close. Below the chart, the scorecard for each US open](docs/screenshots/fair-value.png)
 
-Across the 114 US opens recorded on 3, 4 and 7 Dec 2026 (38 stocks), the stocks opened a median 1.70% away from their previous close. Fairmark's fair value just before the bell was a median 0.89% from the opening price, and nearer to it than the close at 86 of the 114. For those days the opening price is Fairmark's first reading at least 12 minutes after 9:30, the first that reflected the opening trades given the 11-minute data delay; with fair value now brought up to date live, it is the first reading after 9:30.
+Across 380 US opens from 3 to 11 Dec 2026 (76 assets, 7 trading days), assets opened a median 1.18% away from their previous close. Fairmark's fair value just before the bell was a median 0.55% from the opening price, less than half as far, and nearer to it than the close at 271 of the 380. The opening price is Fairmark's first reading that reflects the opening trades: about 12 minutes after 9:30 on 3 to 7 Dec, given CoinGecko's 11-minute data delay, and a minute or two after 9:30 since 8 Dec, when fair value started being brought up to date live.
 
 ## How the CoinGecko API is used
 
