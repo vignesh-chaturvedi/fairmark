@@ -40,7 +40,7 @@ A naive "premium tracker" compares a DEX price with the stock price. On 1 Dec 20
 
 Fairmark handles all three.
 
-One more trap showed up in the recordings: **fair value arrives late.** CoinGecko's perp prices are about 11 minutes old when served (every ticker's last trade is 10+ minutes back), while Jupiter quotes are live. When Tesla fell before the open on 7 Dec 2026, its Solana tokens had repriced by Fairmark's 6:47 am (New York) reading and fair value only followed at 6:59, so for those 12 minutes a naive premium showed a 9.5% discount that wasn't there. Fairmark's history compares each quote with the fair value for the same moment (the reading 12 minutes later), which cuts the typical stock's average recorded premium from 23 to 15 bps (median of 38 stocks). Live, Fairmark brings the consensus up to date instead: it moves CoinGecko's number by how far four of the venues in it (OKX, Gate, Bitget and MEXC, through their public APIs) have moved since their CoinGecko tickers, and shows how old CoinGecko's data was and how much that changed it.
+One more trap showed up in the recordings: **fair value arrives late.** CoinGecko's perp prices are about 11 minutes old when served (every ticker's last trade is 10+ minutes back), while Jupiter quotes are live. When Tesla fell before the open on 7 Dec 2026, its Solana tokens had repriced by Fairmark's 6:47 am (New York) reading and fair value only followed at 6:59, so for those 12 minutes a naive premium showed a 9.5% discount that wasn't there. Fairmark's history compares each quote with the fair value for the same moment (the reading 12 minutes later), which cuts the typical stock's average recorded premium from 20 to 16 bps (median of 38 stocks, 2 to 12 Dec). Live, Fairmark brings the consensus up to date instead: it moves CoinGecko's number by how far four of the venues in it (OKX, Gate, Bitget and MEXC, through their public APIs) have moved since their CoinGecko tickers, and shows how old CoinGecko's data was and how much that changed it.
 
 ![SPYx (xStocks) and SPY (Backpack Securities) side by side: per-share buy and sell prices from Jupiter quotes, and each mint's dividend multiplier and issuer controls read from Solana](docs/screenshots/tokens.png)
 
@@ -55,14 +55,14 @@ One more trap showed up in the recordings: **fair value arrives late.** CoinGeck
 | Executable premium | Jupiter quote for a $1,000 buy and the matching sell: ask, bid and mid per share vs fair value, in basis points. |
 | Session clock | NYSE calendar with holidays, early closes and the 24/5 overnight session, so the app knows when stock tokens are the only live market. |
 | Market map | The board draws every priced stock as a tile: size is its Solana liquidity, colour is its cheapest token's executable premium (blue cheap, orange rich, neutral within ±15 bps, darker past 30 and 60). Stocks with only a last trade stay grey, so colour always means a real quote. The full table sits below. Each stock page shows where every token's sell and buy prices sit against fair value. |
-| Fair value history | Each stock page charts fair value per share for the last 3 or 7 days against the last US close, the only price a quote that updates in US hours can show while the market is shut. The shaded gap is the move the next open has to catch up. A scorecard for every US open gives the gap, how far fair value just before the bell was from the opening price, and how long before the bell it had moved more than halfway. |
-| Premium history | The recorder appends every stock's fair value and per-token premiums (ask and bid vs fair value) every 4 minutes. Each stock page charts the last 3 or 7 days per issuer token, with US-closed hours marked under the axis, plus the regular-session vs US-closed averages: is this token consistently rich or cheap, and does that change when the stock market shuts? Each quote is compared with the fair value for the same moment (see "fair value arrives late" above). |
+| Fair value history | Each stock page charts fair value per share since recording began on 2 Dec 2026 (or the last 3 or 7 days) against the last US close, the only price a quote that updates in US hours can show while the market is shut. The shaded gap is the move the next open has to catch up. A scorecard for every US open gives the gap, how far fair value just before the bell was from the opening price, and how long before the bell it had moved more than halfway. |
+| Premium history | The recorder appends every stock's fair value and per-token premiums (ask and bid vs fair value) every 4 minutes. Each stock page charts them per issuer token over the same range, with US-closed hours marked under the axis, plus the regular-session vs US-closed averages: is this token consistently rich or cheap, and does that change when the stock market shuts? Each quote is compared with the fair value for the same moment (see "fair value arrives late" above). |
 | Positions | For any wallet: every stock token valued at fair value 24/7, the USDC a real full-size sell on Solana would return right now (Jupiter), and PnL at fair. Share counts are raw balance × the onchain multiplier, matching what wallets display (CoinGecko reports raw balances). |
 | Shadow health | Kamino loans backed by stock tokens (xStocks, Sentora xStocks and Backpack markets). Lenders' stock oracles hold the last close while US markets are shut; Fairmark re-marks that collateral at 24/7 fair value and recomputes health with Kamino's own rule (debt vs Σ collateral × liquidation LTV). It shows health at the lender's prices vs at fair, each stock's liquidation price, and how far all stocks can fall together before liquidation. |
 
 ### Fair value before the bell
 
-![Tesla, 2 to 7 Dec 2026: fair value around the clock against the last US close. On Monday 7 Dec fair value fell 9.8% at 6:59 am New York time, two and a half hours before the bell, and Tesla opened 11.4% below Friday's close. Below the chart, the scorecard for each US open](docs/screenshots/fair-value.png)
+![Tesla, 2 to 12 Dec 2026: fair value around the clock against the last US close. On Monday 7 Dec fair value fell 9.8% at 6:59 am New York time, two and a half hours before the bell, and Tesla opened 11.4% below Friday's close. Below the chart, the scorecard for each US open](docs/screenshots/fair-value.png)
 
 Across 380 US opens from 3 to 11 Dec 2026 (76 assets, 7 trading days), assets opened a median 1.18% away from their previous close. Fairmark's fair value just before the bell was a median 0.55% from the opening price, less than half as far, and nearer to it than the close at 271 of the 380. The opening price is Fairmark's first reading that reflects the opening trades: about 12 minutes after 9:30 on 3 to 7 Dec, given CoinGecko's 11-minute data delay, and a minute or two after 9:30 since 8 Dec, when fair value started being brought up to date live.
 
@@ -108,7 +108,7 @@ npm run snapshot -- --asset tesla --quotes
 npm run backfill-history         # rebuild per-stock chart history from the daily recordings
 ```
 
-The board reads the recorder's latest snapshot when it is fresh (it carries executable quotes for every token). Without a running recorder it computes fair values live and shows indicative last-trade premiums. Stock pages always quote live.
+The board reads the recorder's latest snapshot when it is fresh (it carries executable quotes for every token). Without a running recorder it computes fair values live and shows indicative last-trade premiums. Stock pages use the same snapshot when it priced every token of the stock, so they load at once and match the board; otherwise they quote live, which waits on Jupiter's rate limit.
 
 ## Deploy (single VM)
 
@@ -121,7 +121,7 @@ bash deploy/setup-vm.sh <your-hostname>        # e.g. 203-0-113-10.sslip.io
 GCP_PROJECT=<project-id> deploy/deploy.sh
 ```
 
-`deploy/fairmark-web.service` runs `next start` behind Caddy; `deploy/fairmark-recorder.service` records every 4 minutes (about 14k CoinGecko calls a day) and quotes the 50 most liquid comparable tokens through Jupiter each cycle, spaced to leave rate-limit room for buy quotes.
+`deploy/fairmark-web.service` runs `next start` behind Caddy; `deploy/fairmark-recorder.service` records every 4 minutes (about 14k CoinGecko calls a day) and quotes every token through Jupiter each cycle. With a Jupiter API key, requests are spread over the keyless lite API and the key (free plan: 1 request per second for the whole account), spaced to leave room for buy quotes; if one is rate limited or down, requests move to the other.
 
 ## Project layout
 
@@ -130,7 +130,7 @@ src/lib/coingecko.ts      CoinGecko + onchain client
 src/lib/fair-value.ts     fair value from perps, brought up to date live
 src/lib/live-perps.ts     live venue prices (OKX, Gate, Bitget, MEXC)
 src/lib/solana/mint.ts    Token-2022 mint facts
-src/lib/jupiter.ts        executable two-sided quotes
+src/lib/jupiter.ts        executable two-sided quotes, spread over keyless and keyed lanes
 src/lib/market-hours.ts   NYSE session clock
 src/lib/snapshot.ts       puts it all together
 src/lib/buy-guard.ts      slippage that caps a buy at fair value + limit
@@ -152,3 +152,5 @@ deploy/                   single-VM setup, deploy script, systemd units
 Working: data engine, recorder, market-map board, stock pages with token gauge, fair value history, US open scorecard and premium history, buy-at-fair, positions and Kamino shadow health. Next: alerts.
 
 Fair values, premiums and labels are Fairmark calculations, not CoinGecko fields. Nothing here is investment advice.
+
+MIT licensed (see `LICENSE`).

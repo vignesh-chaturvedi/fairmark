@@ -5,16 +5,75 @@
  * USDC slightly off $1. For a basis-point-accurate premium we ask Jupiter what
  * a real swap of a reference size would fill at, in both directions.
  */
-import { fetchJson } from "./http";
+import { fetchJson, holdHost, HttpError, nextFreeAt } from "./http";
 
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
-function jupiterBase(): { base: string; headers: Record<string, string>; spacingMs: number } {
-  const key = process.env.JUPITER_API_KEY?.trim();
-  // JUPITER_SPACING_MS lets a background job (the recorder) leave rate-limit headroom for the web app.
-  const spacing = Number(process.env.JUPITER_SPACING_MS) || 0;
-  if (key) return { base: "https://api.jup.ag/swap/v1", headers: { "x-api-key": key }, spacingMs: spacing || 250 };
-  return { base: "https://lite-api.jup.ag/swap/v1", headers: {}, spacingMs: spacing || 1_100 };
+export interface JupiterLane {
+  name: "keyed" | "lite";
+  base: string;
+  host: string;
+  headers: Record<string, string>;
+  spacingMs: number;
+}
+
+/** How long a lane that answered 429 is skipped, so requests go to the other one. */
+const LANE_HOLD_MS = 15_000;
+
+/**
+ * Where Jupiter requests can go. Without a key: the keyless lite API. With one, also
+ * api.jup.ag, whose free plan allows 1 request per second for the whole account (web
+ * app and recorder together). Every request takes whichever lane is free first, so both
+ * limits add up, and moves to the other lane if one is rate limited or down.
+ * JUPITER_SPACING_MS / JUPITER_KEYED_SPACING_MS let a background job (the recorder)
+ * leave headroom on each lane for the web app.
+ */
+export function jupiterLanes(env: Record<string, string | undefined> = process.env): JupiterLane[] {
+  const lite: JupiterLane = {
+    name: "lite",
+    base: "https://lite-api.jup.ag/swap/v1",
+    host: "lite-api.jup.ag",
+    headers: {},
+    spacingMs: Number(env.JUPITER_SPACING_MS) || 1_100,
+  };
+  const key = env.JUPITER_API_KEY?.trim();
+  if (!key) return [lite];
+  const keyed: JupiterLane = {
+    name: "keyed",
+    base: "https://api.jup.ag/swap/v1",
+    host: "api.jup.ag",
+    headers: { "x-api-key": key },
+    spacingMs: Number(env.JUPITER_KEYED_SPACING_MS) || 1_100,
+  };
+  return [keyed, lite];
+}
+
+/** Errors another lane might not have. A 400 ("no route") would fail the same way everywhere. */
+function laneFailure(err: unknown): boolean {
+  if (err instanceof HttpError) return err.status === 429 || err.status >= 500 || [401, 403, 404, 410].includes(err.status);
+  return true; // network error or timeout
+}
+
+async function jupiterFetch<T>(pathAndQuery: string, opts: { method?: "GET" | "POST"; body?: unknown; retries: number }): Promise<T> {
+  // Earliest free lane first; Array.sort is stable, so a tie keeps the keyed lane first.
+  const lanes = jupiterLanes().sort((a, b) => nextFreeAt(a.host) - nextFreeAt(b.host));
+  for (let i = 0; ; i++) {
+    const lane = lanes[i];
+    const last = i === lanes.length - 1;
+    try {
+      return await fetchJson<T>(lane.base + pathAndQuery, {
+        method: opts.method,
+        body: opts.body,
+        headers: lane.headers,
+        spacingMs: lane.spacingMs,
+        // Fail over at once; only the last lane waits out retries.
+        retries: last ? opts.retries : 0,
+      });
+    } catch (err) {
+      if (last || !laneFailure(err)) throw err;
+      if (err instanceof HttpError && err.status === 429) holdHost(lane.host, LANE_HOLD_MS);
+    }
+  }
 }
 
 export interface JupiterQuote {
@@ -33,11 +92,10 @@ export interface JupiterQuote {
 }
 
 export async function getQuote(inputMint: string, outputMint: string, amountRaw: bigint, slippageBps = 50) {
-  const { base, headers, spacingMs } = jupiterBase();
-  const url =
-    `${base}/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amountRaw}` +
+  const query =
+    `/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amountRaw}` +
     `&slippageBps=${slippageBps}&restrictIntermediateTokens=true`;
-  return fetchJson<JupiterQuote>(url, { headers, spacingMs, retries: 2 });
+  return jupiterFetch<JupiterQuote>(query, { retries: 2 });
 }
 
 export interface JupiterSwap {
@@ -54,10 +112,8 @@ export interface JupiterSwap {
  * (dynamicSlippage off), so the onchain minimum output is the one we checked.
  */
 export async function buildSwapTransaction(quoteResponse: JupiterQuote, userPublicKey: string): Promise<JupiterSwap> {
-  const { base, headers } = jupiterBase();
-  return fetchJson<JupiterSwap>(`${base}/swap`, {
+  return jupiterFetch<JupiterSwap>("/swap", {
     method: "POST",
-    headers,
     body: {
       quoteResponse,
       userPublicKey,

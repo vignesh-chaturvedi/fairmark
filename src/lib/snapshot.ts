@@ -214,6 +214,22 @@ export async function buildSnapshot(universe: Universe, opts: SnapshotOptions = 
   };
 }
 
+/**
+ * One asset out of a full recorded snapshot, or null when the recording left any of its
+ * tokens unpriced (so a page built from it would miss quotes a live build would show).
+ * Fair value and quotes stay from the same moment, so premiums match the board's.
+ */
+export function assetFromRecording(snap: Snapshot, rwaId: string): Snapshot | null {
+  const asset = snap.assets.find((a) => a.rwaId === rwaId);
+  if (!asset) return null;
+  // Tried means quoted or failed; a token without decimals can't be quoted by any build.
+  if (!asset.tokens.every((t) => t.quote || t.error || t.decimals == null)) return null;
+  const failed = asset.tokens.filter((t) => t.error).length;
+  const warnings = snap.warnings.filter((w) => !/token quotes failed/.test(w));
+  if (failed) warnings.push(`${failed} token quotes failed`);
+  return { ...snap, assets: [asset], warnings };
+}
+
 export interface TokenSnapshotInput {
   tok: UniverseToken;
   fairValue: number | null;

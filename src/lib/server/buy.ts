@@ -294,7 +294,7 @@ export async function buildBuy(input: BuildInput): Promise<BuildResult> {
 
 function friendlySimulationError(e: { errorCode?: string; error?: string }): string {
   const msg = e.error ?? e.errorCode ?? "unknown error";
-  if (/prior credit|insufficient lamports/i.test(msg)) return "This wallet needs a little SOL to pay the network fee.";
+  if (/prior credit|insufficient lamports|may not be used to pay transaction fees/i.test(msg)) return "This wallet needs a little SOL to pay the network fee.";
   if (/insufficient funds/i.test(msg)) return "Not enough USDC in this wallet for this amount.";
   if (/slippage|0x1771/i.test(msg)) return "The price moved past your limit, so the swap would fail. Get a new price.";
   return `Jupiter's pre-check of the transaction failed: ${msg}`;

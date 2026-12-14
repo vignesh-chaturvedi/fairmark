@@ -23,10 +23,15 @@ const assetSnapshot = cache((id: string) => getAssetSnapshot(id));
 
 type SearchParams = PageProps<"/stock/[id]">["searchParams"];
 
-/** How far back the history charts go: `?range=3d` or the default week. */
-type Range = "3d" | "7d";
-const RANGE_HOURS: Record<Range, number> = { "3d": 72, "7d": 168 };
-const parseRange = (v: string | string[] | undefined): Range => (v === "3d" ? "3d" : "7d");
+/**
+ * How far back the history charts go: `?range=3d`, `?range=7d`, or by default everything
+ * recorded (the recorder started on 3 Dec 2026), so earlier US opens stay on the scorecard.
+ */
+type Range = "3d" | "7d" | "all";
+const RANGES: readonly Range[] = ["3d", "7d", "all"];
+const RANGE_HOURS: Record<Range, number> = { "3d": 72, "7d": 168, all: 24 * 90 };
+const RANGE_LABEL: Record<Range, string> = { "3d": "3D", "7d": "7D", all: "All" };
+const parseRange = (v: string | string[] | undefined): Range => (v === "3d" || v === "7d" ? v : "all");
 
 /** "6 days", "40 hours": how much history a chart actually covers. */
 const span = (from: number, to: number) => {
@@ -119,20 +124,20 @@ async function StockBody({ id, searchParams }: { id: string; searchParams: Searc
 const etWhen = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
 const etDay = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
 
-/** 3D / 7D switch for the history charts; both charts follow the same `range`. */
+/** 3D / 7D / All switch for the history charts; both charts follow the same `range`. */
 function RangeToggle({ rwaId, range }: { rwaId: string; range: Range }) {
   return (
     <span role="group" aria-label="History range" className="inline-flex rounded-md border border-line p-0.5">
-      {(["3d", "7d"] as const).map((r) => (
+      {RANGES.map((r) => (
         <Link
           key={r}
-          href={`/stock/${rwaId}?range=${r}`}
+          href={r === "all" ? `/stock/${rwaId}` : `/stock/${rwaId}?range=${r}`}
           scroll={false}
           replace
           aria-current={r === range ? "true" : undefined}
           className={`num rounded px-2.5 py-1 font-medium ${r === range ? "bg-ink text-panel" : "text-muted hover:text-ink"}`}
         >
-          {r.toUpperCase()}
+          {RANGE_LABEL[r]}
         </Link>
       ))}
     </span>

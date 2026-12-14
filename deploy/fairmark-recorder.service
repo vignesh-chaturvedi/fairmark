@@ -8,10 +8,13 @@ User=__USER__
 WorkingDirectory=/opt/fairmark
 # Every 4 minutes keeps CoinGecko usage around 14k calls/day.
 Environment=RECORDER_INTERVAL_SEC=240
-# 50 tokens x 2 Jupiter quotes at 1.5s apart is about 150s per cycle, leaving
-# Jupiter rate-limit headroom for the web app's buy quotes.
-Environment=RECORDER_MAX_QUOTED_TOKENS=50
+# Every token (about 110) x 2 Jupiter quotes, spread over the keyless lite API
+# (one every 1.5s) and the API key (one every 1.6s): about 190s per cycle. The
+# free key allows 1 request/s per account, so this leaves the web app over a
+# third of it for buy quotes, plus the lite API when it has room.
+Environment=RECORDER_MAX_QUOTED_TOKENS=200
 Environment=JUPITER_SPACING_MS=1500
+Environment=JUPITER_KEYED_SPACING_MS=1600
 ExecStart=/usr/bin/npm run record
 Restart=always
 RestartSec=15

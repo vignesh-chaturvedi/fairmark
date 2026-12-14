@@ -14,6 +14,16 @@ async function waitForSlot(host: string, spacingMs: number): Promise<void> {
   if (delay > 0) await new Promise((r) => setTimeout(r, delay));
 }
 
+/** When the next spaced request to this host may start (epoch ms, never in the past). */
+export function nextFreeAt(host: string): number {
+  return Math.max(Date.now(), nextSlot.get(host) ?? 0);
+}
+
+/** Keep spaced requests off a host for a while, e.g. after it rate-limited us. */
+export function holdHost(host: string, ms: number): void {
+  nextSlot.set(host, Math.max(nextSlot.get(host) ?? 0, Date.now() + ms));
+}
+
 export class HttpError extends Error {
   constructor(
     public readonly status: number,

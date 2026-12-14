@@ -119,14 +119,33 @@ export function FairValueChart({ points, bands, from, to, opens }: { points: Fai
     const textW = Math.max(...lines.map((l) => l.length)) * 6.4;
     const toLeft = px + 12 + textW > geo.left + geo.innerW;
     const blockH = (lines.length - 1) * 14;
-    // Away from the close: under the open after a drop, above it after a jump; flipped if it would leave the plot.
-    const below = py + 20;
-    const above = py - 14 - blockH;
-    let ty = o.gapBps < 0 ? below : above;
-    if (ty + blockH > geo.plotBottom - 6) ty = above;
-    if (ty < M.top + 10) ty = below;
+    // Clear of both lines across the text's width, not just at the open, so later days don't run through it.
+    const x0 = toLeft ? px - 12 - textW : px + 12;
+    const ys = [py];
+    for (const p of points) {
+      const xp = geo.x(p.t);
+      if (xp < x0 || xp > x0 + textW) continue;
+      ys.push(geo.y(p.fair));
+      if (p.close != null) ys.push(geo.y(p.close));
+    }
+    // Baselines: 11px font, so a line's text spans about baseline-11 to baseline+3.
+    const below = Math.max(...ys) + 16;
+    const above = Math.min(...ys) - 7 - blockH;
+    const fitsBelow = below + blockH + 3 <= geo.plotBottom - 2;
+    const fitsAbove = above - 11 >= M.top;
+    // Away from the close: under the open after a drop, above it after a jump, if it fits; else the other side.
+    const drop = o.gapBps < 0;
+    let ty: number;
+    if (drop ? fitsBelow : fitsAbove) ty = drop ? below : above;
+    else if (drop ? fitsAbove : fitsBelow) ty = drop ? above : below;
+    else {
+      // No clear space: next to the open marker, kept inside the plot.
+      ty = drop ? py + 20 : py - 14 - blockH;
+      if (ty + blockH > geo.plotBottom - 6) ty = py - 14 - blockH;
+      if (ty < M.top + 10) ty = py + 20;
+    }
     return { lines, x: toLeft ? px - 12 : px + 12, y: ty, anchor: toLeft ? ("end" as const) : ("start" as const) };
-  }, [shownOpens, geo, width]);
+  }, [shownOpens, geo, width, points]);
 
   const nearest = (clientX: number, rect: DOMRect) => {
     const px = clientX - rect.left;
