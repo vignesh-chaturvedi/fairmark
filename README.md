@@ -8,11 +8,13 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 
 **Live:** https://104-197-33-231.sslip.io (recording around the clock since 2 Dec 2026)
 
+**Demo video (2:50):** https://youtu.be/Pbch-TTPvj0
+
 ![The board: a market map of every stock with Solana liquidity, each tile sized by its liquidity and coloured by how far its cheapest Solana token trades from fair value (blue cheap, orange rich)](docs/screenshots/board.png)
 
 ## For judges
 
-The live app has been recording since 2 Dec 2026, so its history charts and US-open scorecard are filled in; a fresh local copy starts with none. Four places to look:
+Start with the [2:50 demo video](https://youtu.be/Pbch-TTPvj0). The live app has been recording since 2 Dec 2026, so its history charts and US-open scorecard are filled in; a fresh local copy starts with none. Four places to look:
 
 1. **[The board](https://104-197-33-231.sslip.io):** every stock token on Solana against its 24/7 fair value. A tile's colour is based on the midpoint of $1,000 Jupiter buy and sell quotes per share versus fair value.
 2. **[Tesla](https://104-197-33-231.sslip.io/stock/tesla):** fair value around the clock against the last close. By 6:59 am New York time on Monday 7 Dec, fair value was down 9.8%. The opening reading was down 11.4%. The scorecard below grades every US open; [the track record](#fair-value-before-the-bell) sums them up.
